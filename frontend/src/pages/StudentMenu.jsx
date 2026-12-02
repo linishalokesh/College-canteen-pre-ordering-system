@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useCanteenData } from "../context/CanteenDataContext";
 import FoodCard from "../components/FoodCard";
-import grabbitLogo from "../assets/grabbit-logo.png";
 import "../styles/student-menu.css";
 
 function StudentMenu() {
@@ -11,49 +10,53 @@ function StudentMenu() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState([]);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
 
-  const categoryNames = categories.map((category) =>
-    typeof category === "string" ? category : category.name
-  );
+  const categoryNames = [
+    "All",
+    ...categories.map((category) =>
+      typeof category === "string" ? category : category.category_name
+    ).filter(Boolean)
+  ];
 
-  // Filter food items by category and search query.
   const filteredFoods = foods.filter((food) => {
     const matchesCategory =
       selectedCategory === "All" ||
       food.category === selectedCategory;
 
-    const matchesSearch = food.name
+    const matchesSearch = (food.name || "")
       .toLowerCase()
-      .includes(searchQuery.toLowerCase().trim());
+      .includes(searchQuery.toLowerCase());
 
     return matchesCategory && matchesSearch;
   });
 
-  // Add an available food item to the cart.
   const addToCart = (food) => {
     if (!food.available) return;
 
-    setCart((oldCart) => {
-      const existingItem = oldCart.find(
+    setCart((previousCart) => {
+      const existingItem = previousCart.find(
         (item) => item.foodId === food.id
       );
 
       if (existingItem) {
-        return oldCart.map((item) =>
+        return previousCart.map((item) =>
           item.foodId === food.id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
 
-      return [...oldCart, { foodId: food.id, quantity: 1 }];
+      return [
+        ...previousCart,
+        { foodId: food.id, quantity: 1 }
+      ];
     });
   };
 
-  // Increase item quantity.
   const increaseQuantity = (foodId) => {
-    setCart((oldCart) =>
-      oldCart.map((item) =>
+    setCart((previousCart) =>
+      previousCart.map((item) =>
         item.foodId === foodId
           ? { ...item, quantity: item.quantity + 1 }
           : item
@@ -61,10 +64,9 @@ function StudentMenu() {
     );
   };
 
-  // Decrease quantity or remove the item when quantity reaches zero.
   const decreaseQuantity = (foodId) => {
-    setCart((oldCart) =>
-      oldCart
+    setCart((previousCart) =>
+      previousCart
         .map((item) =>
           item.foodId === foodId
             ? { ...item, quantity: item.quantity - 1 }
@@ -74,202 +76,161 @@ function StudentMenu() {
     );
   };
 
-  // Empty the entire cart.
-  const emptyCart = () => {
-    setCart([]);
-  };
+  const emptyCart = () => setCart([]);
 
-  // Get the latest food details for cart items.
   const cartItems = cart
     .map((item) => {
-      const food = foods.find((food) => food.id === item.foodId);
+      const food = foods.find(
+        (food) => food.id === item.foodId
+      );
 
-      return food ? { ...food, quantity: item.quantity } : null;
+      return food
+        ? { ...food, quantity: item.quantity }
+        : null;
     })
     .filter(Boolean);
 
-  // Calculate cart item count and total price.
-  const cartCount = cartItems.reduce(
+  const cartCount = cart.reduce(
     (total, item) => total + item.quantity,
     0
   );
 
   const cartTotal = cartItems.reduce(
-    (total, item) => total + item.price * item.quantity,
+    (total, item) => total + Number(item.price) * item.quantity,
     0
   );
 
+  const checkout = async () => {
+    if (!cartItems.length) {
+      alert("Your cart is empty!");
+      return;
+    }
+
+    setIsCheckingOut(true);
+
+    try {
+      const response = await fetch(
+        "http://localhost:5001/api/orders",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            user_id: 2,
+            items: cartItems.map((item) => ({
+              food_id: Number(item.food_id ?? item.id),
+              quantity: item.quantity
+            }))
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to place your order."
+        );
+      }
+
+      alert(
+        `Order placed successfully!\nOrder ID: ${data.order_id}\nTotal: ₹${data.total_amount}`
+      );
+
+      emptyCart();
+    } catch (error) {
+      console.error("Checkout error:", error);
+      alert(error.message || "Checkout failed. Please try again.");
+    } finally {
+      setIsCheckingOut(false);
+    }
+  };
+
   return (
     <main className="student-menu">
-      <header className="student-header">
-        <div className="student-brand">
-          <img src={grabbitLogo} alt="Grabbit logo" />
-        </div>
-
-        <div className="student-header-message">
-          <span className="student-header-dot"></span>
-          Your campus food stop
+      <header className="student-menu-header">
+        <div>
+          <p>WELCOME TO GRABBIT</p>
+          <h1>Discover your favourites.</h1>
+          <p>Good food, less waiting.</p>
         </div>
       </header>
 
-      <section className="student-welcome">
-        <div className="student-welcome-content">
-          <span className="student-eyebrow">
-            GOOD FOOD. ZERO WAITING.
-          </span>
-
-          <h1>
-            Hey there,
-            <br />
-            <span>Hungry student!</span>
-          </h1>
-
-          <p>
-            Your favourite campus meals are just a few clicks away.
-            Explore the menu and find something delicious today!
-          </p>
-
-          <div className="student-tagline">
-            <span>Skip the Queue.</span> Grab Your Food.
-          </div>
-        </div>
-
-        <div className="student-welcome-decoration" aria-hidden="true">
-          <div className="student-decoration-circle">
-            <span>🐰</span>
-          </div>
-          <span className="student-decoration-sparkle sparkle-one">✦</span>
-          <span className="student-decoration-sparkle sparkle-two">✳</span>
-          <span className="student-decoration-sparkle sparkle-three">✦</span>
-        </div>
-      </section>
-
-      <section className="student-menu-section">
-        <div className="student-section-heading">
-          <div>
-            <span className="student-eyebrow">MADE FRESH FOR YOU</span>
-            <h2>Explore the Menu<span>.</span></h2>
-            <p>Discover something tasty for your next campus break.</p>
-          </div>
-
-          <div className="student-menu-count">
-            <strong>{filteredFoods.length}</strong>
-            <span>{filteredFoods.length === 1 ? "item" : "items"}</span>
-          </div>
-        </div>
-
-        {/* Food Search */}
-        <div className="student-search">
+      <section className="student-menu-content">
+        <div className="student-menu-toolbar">
           <input
             type="text"
-            placeholder="Search for your favourite food..."
+            placeholder="Search for food..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(event) => setSearchQuery(event.target.value)}
           />
         </div>
 
-        {/* Category Filters */}
-        <div className="student-category-section">
-          <h3>Browse Categories</h3>
-
-          <div className="student-category-list">
+        <div className="student-category-list">
+          {categoryNames.map((category) => (
             <button
+              key={category}
               type="button"
-              className={`student-category-chip ${
-                selectedCategory === "All" ? "active" : ""
-              }`}
-              onClick={() => setSelectedCategory("All")}
+              className={
+                selectedCategory === category ? "active" : ""
+              }
+              onClick={() => setSelectedCategory(category)}
             >
-              <span>🍽️</span>
-              All Items
+              {category}
             </button>
-
-            {categoryNames.map((category) => (
-              <button
-                type="button"
-                key={category}
-                className={`student-category-chip ${
-                  selectedCategory === category ? "active" : ""
-                }`}
-                onClick={() => setSelectedCategory(category)}
-              >
-                {category === "South Indian" && <span>🥞</span>}
-                {category === "North Indian" && <span>🍛</span>}
-                {category === "Quick Bites" && <span>🥪</span>}
-                {category === "Beverages" && <span>🥤</span>}
-                {category === "Desserts" && <span>🍰</span>}
-                {category === "Main Course" && <span>🍱</span>}
-                {category}
-              </button>
-            ))}
-          </div>
+          ))}
         </div>
 
-        {/* Food Cards */}
-        <div className="student-food-grid">
-          {filteredFoods.length > 0 ? (
-            filteredFoods.map((food) => (
+        {filteredFoods.length > 0 ? (
+          <div className="student-food-grid">
+            {filteredFoods.map((food) => (
               <FoodCard
                 key={food.id}
                 food={food}
                 onAddToCart={addToCart}
               />
-            ))
-          ) : (
-            <div className="student-empty-state">
-              <span>🍽️</span>
-              <h3>No items found</h3>
-              <p>
-                No food items match your search or selected category.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategory("All");
-                  setSearchQuery("");
-                }}
-              >
-                View all items
-              </button>
-            </div>
-          )}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="student-empty-state">
+            <h3>No food items found</h3>
+            <p>Try another search or category.</p>
+          </div>
+        )}
       </section>
 
-      {/* Shopping Cart */}
       <section className="student-cart-section" id="student-cart">
         <div className="student-cart-heading">
           <div>
-            <span className="student-eyebrow">YOUR SELECTION</span>
+            <p>YOUR SELECTION</p>
             <h2>Your Cart<span>.</span></h2>
           </div>
-
-          <div className="student-cart-count">
-            {cartCount} {cartCount === 1 ? "item" : "items"}
-          </div>
+          <span>{cartCount} items</span>
         </div>
 
         {cartItems.length === 0 ? (
-          <div className="student-cart-empty">
-            <span>🛒</span>
+          <div className="student-empty-state">
             <h3>Your cart is empty</h3>
-            <p>Add something delicious from the menu to get started!</p>
+            <p>Add something delicious from the menu!</p>
           </div>
         ) : (
           <>
             <div className="student-cart-items">
               {cartItems.map((item) => (
-                <div className="student-cart-item" key={item.id}>
-                  <div className="student-cart-item-details">
+                <div
+                  className="student-cart-item"
+                  key={item.id}
+                >
+                  <div>
                     <h3>{item.name}</h3>
-                    <span>₹{item.price} each</span>
+                    <p>₹{item.price} each</p>
                   </div>
 
                   <div className="student-cart-quantity">
                     <button
                       type="button"
                       onClick={() => decreaseQuantity(item.id)}
-                      aria-label={`Decrease ${item.name} quantity`}
                     >
                       −
                     </button>
@@ -279,43 +240,45 @@ function StudentMenu() {
                     <button
                       type="button"
                       onClick={() => increaseQuantity(item.id)}
-                      aria-label={`Increase ${item.name} quantity`}
                     >
                       +
                     </button>
                   </div>
 
-                  <strong className="student-cart-item-total">
-                    ₹{item.price * item.quantity}
+                  <strong>
+                    ₹{(Number(item.price) * item.quantity).toFixed(2)}
                   </strong>
                 </div>
               ))}
             </div>
 
-            <div className="student-cart-summary">
+            <div className="student-cart-total">
               <span>Total Amount</span>
-              <strong>₹{cartTotal}</strong>
+              <strong>₹{cartTotal.toFixed(2)}</strong>
             </div>
 
-            {/* Empty Cart Button */}
             <div className="student-cart-actions">
               <button
                 type="button"
-                className="student-empty-cart-button"
                 onClick={emptyCart}
+                disabled={isCheckingOut}
               >
-                Empty Cart
+                Clear Cart
+              </button>
+
+              <button
+                type="button"
+                onClick={checkout}
+                disabled={isCheckingOut}
+              >
+                {isCheckingOut
+                  ? "Placing Order..."
+                  : "Proceed to Checkout"}
               </button>
             </div>
           </>
         )}
       </section>
-
-      <footer className="student-footer">
-        <img src={grabbitLogo} alt="" />
-        <p>Good food, less waiting. Made for campus life.</p>
-        <span>© Grabbit</span>
-      </footer>
     </main>
   );
 }

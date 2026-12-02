@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -26,7 +26,8 @@ import {
 import "../styles/admin-dashboard.css";
 import grabbitLogo from "../assets/grabbit-logo.png";
 
-// DEMO DATA
+// DEMO STUDENT AND STAFF DATA
+// These remain local until their database APIs are connected.
 
 const initialStudents = [
   { id: "ST001", name: "Aarav Sharma", email: "aarav@gmail.com", orders: 12, status: "Active" },
@@ -41,16 +42,6 @@ const initialStaff = [
   { id: "SF002", name: "Anita Rao", email: "anita@gmail.com", role: "Kitchen Staff", status: "Active" },
   { id: "SF003", name: "Suresh B", email: "suresh@gmail.com", role: "Kitchen Staff", status: "Active" },
   { id: "SF004", name: "Meena S", email: "meena@gmail.com", role: "Canteen Manager", status: "Inactive" }
-];
-
-// DEMO ORDERS
-
-const initialOrders = [
-  { id: "#GR1024", studentId: "ST001", item: "Paneer Biryani", amount: 140, status: "Completed" },
-  { id: "#GR1025", studentId: "ST002", item: "Veg Fried Rice", amount: 110, status: "Preparing" },
-  { id: "#GR1026", studentId: "ST003", item: "Masala Dosa", amount: 65, status: "Ready" },
-  { id: "#GR1027", studentId: "ST004", item: "Cold Coffee", amount: 80, status: "Received" },
-  { id: "#GR1028", studentId: "ST005", item: "Burger", amount: 120, status: "Completed" }
 ];
 
 const navigation = [
@@ -69,7 +60,11 @@ function AdminDashboard() {
 
   const [students, setStudents] = useState(initialStudents);
   const [staff, setStaff] = useState(initialStaff);
-  const [orders] = useState(initialOrders);
+
+  // REAL DATABASE ORDERS
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [selectedStaff, setSelectedStaff] = useState(null);
@@ -91,17 +86,98 @@ function AdminDashboard() {
     role: "Kitchen Staff"
   });
 
+  // FETCH REAL ORDERS FROM DATABASE
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchOrders = async () => {
+      try {
+        const response = await fetch("http://localhost:5001/api/orders");
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Unable to fetch orders.");
+        }
+
+        const statusMap = {
+          pending: "Received",
+          received: "Received",
+          accepted: "Preparing",
+          preparing: "Preparing",
+          ready: "Ready",
+          completed: "Completed",
+          cancelled: "Rejected",
+          rejected: "Rejected"
+        };
+
+        const formattedOrders = (data.orders || []).map(order => {
+          const orderItems = Array.isArray(order.items)
+            ? order.items
+            : [];
+
+          const itemNames = orderItems.map(item =>
+            item.food_name || item.name || "Food item"
+          );
+
+          return {
+            id: `#GR${order.order_id}`,
+            orderId: order.order_id,
+            studentId: order.user_id,
+            studentName:
+              order.student_name ||
+              `Student #${order.user_id}`,
+            items: orderItems,
+            item: itemNames.length > 0
+              ? itemNames.join(", ")
+              : "Order details unavailable",
+            amount: Number(order.total_amount) || 0,
+            status:
+              statusMap[String(order.status).toLowerCase()] ||
+              order.status,
+            date: order.order_date
+          };
+        });
+
+        if (isMounted) {
+          setOrders(formattedOrders);
+          setOrdersError("");
+        }
+      } catch (error) {
+        console.error("Admin dashboard order fetch error:", error);
+
+        if (isMounted) {
+          setOrdersError(
+            "Could not load database orders. Check that the backend is running."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setOrdersLoading(false);
+        }
+      }
+    };
+
+    fetchOrders();
+
+    const interval = setInterval(fetchOrders, 10000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
   // STUDENT NAME LOOKUP
 
-  const getStudentName = studentId => {
-    const student = students.find(student => student.id === studentId);
-    return student ? student.name : "Unknown Student";
+  const getStudentName = order => {
+    return order.studentName || `Student #${order.studentId}`;
   };
 
   // SEARCH AND FILTERING
 
   const matchesSearch = text =>
-    text.toLowerCase().includes(search.trim().toLowerCase());
+    String(text).toLowerCase().includes(search.trim().toLowerCase());
 
   const filteredStudents = students.filter(student => {
     const matchesText = matchesSearch(
@@ -127,7 +203,7 @@ function AdminDashboard() {
 
   const filteredOrders = orders.filter(order => {
     const matchesText = matchesSearch(
-      `${order.id} ${getStudentName(order.studentId)} ${order.item} ${order.status}`
+      `${order.id} ${getStudentName(order)} ${order.item} ${order.status}`
     );
 
     const matchesStatus =
@@ -356,25 +432,36 @@ function AdminDashboard() {
     order => order.status === "Completed"
   ).length;
 
-  // DYNAMIC REPORT CALCULATIONS
+  // REPORT CALCULATIONS
 
   const averageOrderValue =
     totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
-  const popularItems = Object.values(
-    orders.reduce((items, order) => {
-      if (!items[order.item]) {
-        items[order.item] = {
-          name: order.item,
-          count: 0
+  // POPULAR FOOD ITEMS FROM REAL DATABASE ORDERS
+
+  const popularItemsMap = {};
+
+  orders.forEach(order => {
+    order.items.forEach(item => {
+      const name = item.food_name || item.name || "Unknown item";
+      const quantity = Number(item.quantity) || 0;
+      const price = Number(item.price) || 0;
+
+      if (!popularItemsMap[name]) {
+        popularItemsMap[name] = {
+          name,
+          count: 0,
+          revenue: 0
         };
       }
 
-      items[order.item].count += 1;
+      popularItemsMap[name].count += quantity;
+      popularItemsMap[name].revenue += quantity * price;
+    });
+  });
 
-      return items;
-    }, {})
-  ).sort((a, b) => b.count - a.count);
+  const popularItems = Object.values(popularItemsMap)
+    .sort((a, b) => b.count - a.count);
 
   // TABLE COMPONENT
 
@@ -922,33 +1009,40 @@ function AdminDashboard() {
               </div>
             </div>
 
+            {ordersError && <p role="alert">{ordersError}</p>}
+
             {renderFilters([
               "All",
               "Received",
               "Preparing",
               "Ready",
-              "Completed"
+              "Completed",
+              "Rejected"
             ])}
 
-            {renderTable(
-              ["ORDER ID", "STUDENT", "ITEM", "AMOUNT", "STATUS"],
+            {ordersLoading ? (
+              <p>Loading orders...</p>
+            ) : (
+              renderTable(
+                ["ORDER ID", "STUDENT", "ITEM", "AMOUNT", "STATUS"],
 
-              filteredOrders.map(order => (
-                <tr key={order.id}>
-                  <td>{order.id}</td>
-                  <td className="admin-name">
-                    {getStudentName(order.studentId)}
-                  </td>
-                  <td>{order.item}</td>
-                  <td>₹{order.amount}</td>
+                filteredOrders.map(order => (
+                  <tr key={order.orderId}>
+                    <td>{order.id}</td>
+                    <td className="admin-name">
+                      {getStudentName(order)}
+                    </td>
+                    <td>{order.item}</td>
+                    <td>₹{order.amount.toFixed(2)}</td>
 
-                  <td>
-                    <span className={`admin-status ${order.status.toLowerCase()}`}>
-                      {order.status}
-                    </span>
-                  </td>
-                </tr>
-              ))
+                    <td>
+                      <span className={`admin-status ${order.status.toLowerCase()}`}>
+                        {order.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )
             )}
 
           </section>
@@ -964,7 +1058,9 @@ function AdminDashboard() {
 
               <span className="admin-eyebrow">PERFORMANCE OVERVIEW</span>
               <h2>Reports & Analytics</h2>
-              <p>Statistics calculated from the available order records.</p>
+              <p>Statistics calculated from live database order records.</p>
+
+              {ordersError && <p role="alert">{ordersError}</p>}
 
               <div className="report-grid">
 
@@ -975,14 +1071,12 @@ function AdminDashboard() {
 
                 <div>
                   <span>Total Orders</span>
-                  <h2>{totalOrders}</h2>
+                  <h2>{ordersLoading ? "..." : totalOrders}</h2>
                 </div>
 
                 <div>
                   <span>Average Order Value</span>
-                  <h2>
-                    ₹{averageOrderValue.toFixed(2)}
-                  </h2>
+                  <h2>₹{averageOrderValue.toFixed(2)}</h2>
                 </div>
 
                 <div>
@@ -1004,15 +1098,19 @@ function AdminDashboard() {
               <span className="admin-eyebrow">FOOD INSIGHTS</span>
               <h2>Popular Food Items</h2>
 
-              {popularItems.length > 0 ? (
+              {ordersLoading ? (
+                <p>Loading food insights...</p>
+              ) : popularItems.length > 0 ? (
                 popularItems.map(item => (
                   <div className="popular-food" key={item.name}>
                     <span>{item.name}</span>
-                    <strong>{item.count} orders</strong>
+                    <strong>
+                      {item.count} sold · ₹{item.revenue.toFixed(2)}
+                    </strong>
                   </div>
                 ))
               ) : (
-                <p>No order data available.</p>
+                <p>No food item data available yet.</p>
               )}
 
             </section>
@@ -1033,7 +1131,7 @@ function AdminDashboard() {
                 </div>
                 <span>Total Students</span>
                 <h2>{totalStudents}</h2>
-                <small>Registered students</small>
+                <small>Demo student records</small>
               </div>
 
               <div className="admin-stat-card">
@@ -1042,7 +1140,7 @@ function AdminDashboard() {
                 </div>
                 <span>Total Staff</span>
                 <h2>{totalStaff}</h2>
-                <small>Registered staff members</small>
+                <small>Demo staff records</small>
               </div>
 
               <div className="admin-stat-card">
@@ -1050,8 +1148,8 @@ function AdminDashboard() {
                   <ShoppingBag />
                 </div>
                 <span>Total Orders</span>
-                <h2>{totalOrders}</h2>
-                <small>Available order records</small>
+                <h2>{ordersLoading ? "..." : totalOrders}</h2>
+                <small>Live database order records</small>
               </div>
 
               <div className="admin-stat-card">
@@ -1060,7 +1158,7 @@ function AdminDashboard() {
                 </div>
                 <span>Total Revenue</span>
                 <h2>₹{totalRevenue.toLocaleString("en-IN")}</h2>
-                <small>Calculated from order records</small>
+                <small>Calculated from database orders</small>
               </div>
 
             </div>
@@ -1084,27 +1182,33 @@ function AdminDashboard() {
                   </button>
                 </div>
 
-                {orders.slice(0, 4).map(order => (
-                  <div className="admin-order-row" key={order.id}>
+                {ordersError && <p role="alert">{ordersError}</p>}
 
-                    <div className="order-icon">
-                      <ShoppingBag size={18} />
+                {ordersLoading ? (
+                  <p>Loading orders...</p>
+                ) : orders.length === 0 ? (
+                  <p>No orders available.</p>
+                ) : (
+                  orders.slice(0, 4).map(order => (
+                    <div className="admin-order-row" key={order.orderId}>
+
+                      <div className="order-icon">
+                        <ShoppingBag size={18} />
+                      </div>
+
+                      <div className="order-details">
+                        <strong>{getStudentName(order)}</strong>
+                        <span>Order {order.id} · {order.item}</span>
+                      </div>
+
+                      <div className="order-amount">
+                        <strong>₹{order.amount.toFixed(2)}</strong>
+                        <span>{order.status}</span>
+                      </div>
+
                     </div>
-
-                    <div className="order-details">
-                      <strong>
-                        {getStudentName(order.studentId)}
-                      </strong>
-                      <span>{order.item}</span>
-                    </div>
-
-                    <div className="order-amount">
-                      <strong>₹{order.amount}</strong>
-                      <span>{order.status}</span>
-                    </div>
-
-                  </div>
-                ))}
+                  ))
+                )}
 
               </section>
 
@@ -1117,7 +1221,10 @@ function AdminDashboard() {
                   <CheckCircle2 />
                   <div>
                     <strong>Student accounts</strong>
-                    <span>{students.filter(student => student.status === "Active").length} active accounts</span>
+                    <span>
+                      {students.filter(student => student.status === "Active").length}
+                      {" "}active demo accounts
+                    </span>
                   </div>
                 </div>
 
@@ -1125,7 +1232,10 @@ function AdminDashboard() {
                   <CheckCircle2 />
                   <div>
                     <strong>Staff accounts</strong>
-                    <span>{staff.filter(member => member.status === "Active").length} active staff members</span>
+                    <span>
+                      {staff.filter(member => member.status === "Active").length}
+                      {" "}active demo staff members
+                    </span>
                   </div>
                 </div>
 

@@ -25,6 +25,7 @@ import CategoryManagement from "./pages/CategoryManagement";
 import AvailabilityManagement from "./pages/AvailabilityManagement";
 import OrderManagement from "./pages/OrderManagement";
 import OrderHistory from "./pages/OrderHistory";
+import StudentMenu from "./pages/StudentMenu";
 
 import { useCanteenData } from "./context/CanteenDataContext";
 
@@ -37,7 +38,8 @@ const navigation = [
   { name: "Categories", icon: Tags },
   { name: "Availability", icon: ToggleLeft },
   { name: "Order Management", icon: ClipboardList },
-  { name: "Order History", icon: History }
+  { name: "Order History", icon: History },
+  { name: "Student Menu", icon: ShoppingBag }
 ];
 
 function App() {
@@ -90,6 +92,9 @@ function App() {
 
       case "Order History":
         return <OrderHistory />;
+
+      case "Student Menu":
+        return <StudentMenu />;
 
       case "Settings":
         return (

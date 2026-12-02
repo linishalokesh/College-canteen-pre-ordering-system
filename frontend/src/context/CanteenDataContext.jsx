@@ -1,8 +1,11 @@
 
 /* eslint-disable react-refresh/only-export-components */
+
 import { createContext, useContext, useEffect, useState } from "react";
 
 const CanteenDataContext = createContext(null);
+
+const API_BASE = "http://localhost:5001/api";
 
 export const FOOD_IMAGES = {
   dosa: "https://images.unsplash.com/photo-1743615467204-8fdaa85ff2db?auto=format&fit=crop&w=900&q=85",
@@ -16,38 +19,16 @@ const categoryImages = {
   "South Indian": FOOD_IMAGES.dosa,
   "North Indian": FOOD_IMAGES.rice,
   "Quick Bites": FOOD_IMAGES.sandwich,
-  "Beverages": FOOD_IMAGES.coffee,
-  "Main Course": FOOD_IMAGES.rice,
-  "Desserts": FOOD_IMAGES.brownie
+  Beverages: FOOD_IMAGES.coffee,
+  Chinese: FOOD_IMAGES.rice,
+  Desserts: FOOD_IMAGES.brownie,
+  "Main Course": FOOD_IMAGES.rice
 };
 
+// These IDs match the actual MySQL categories table.
 const initialCategories = [
   {
     id: 1,
-    name: "South Indian",
-    description: "Traditional flavours and regional favourites.",
-    emoji: "🥞",
-    color: "cat-sage",
-    image: FOOD_IMAGES.dosa
-  },
-  {
-    id: 2,
-    name: "North Indian",
-    description: "Comforting meals packed with flavour.",
-    emoji: "🍛",
-    color: "cat-peach",
-    image: FOOD_IMAGES.rice
-  },
-  {
-    id: 3,
-    name: "Quick Bites",
-    description: "Perfect little bites between classes.",
-    emoji: "🥪",
-    color: "cat-lavender",
-    image: FOOD_IMAGES.sandwich
-  },
-  {
-    id: 4,
     name: "Beverages",
     description: "Refreshing sips for every mood.",
     emoji: "🥤",
@@ -55,20 +36,36 @@ const initialCategories = [
     image: FOOD_IMAGES.coffee
   },
   {
-    id: 5,
-    name: "Desserts",
-    description: "A little sweetness to finish your meal.",
-    emoji: "🍰",
-    color: "cat-pink",
-    image: FOOD_IMAGES.brownie
+    id: 2,
+    name: "South Indian",
+    description: "Traditional flavours and regional favourites.",
+    emoji: "🥞",
+    color: "cat-sage",
+    image: FOOD_IMAGES.dosa
   },
   {
-    id: 6,
-    name: "Main Course",
-    description: "Wholesome meals for hungry students.",
-    emoji: "🍱",
-    color: "cat-blue",
+    id: 3,
+    name: "Chinese",
+    description: "Delicious Chinese favourites.",
+    emoji: "🥡",
+    color: "cat-lavender",
     image: FOOD_IMAGES.rice
+  },
+  {
+    id: 4,
+    name: "North Indian",
+    description: "Comforting meals packed with flavour.",
+    emoji: "🍛",
+    color: "cat-peach",
+    image: FOOD_IMAGES.rice
+  },
+  {
+    id: 5,
+    name: "Quick Bites",
+    description: "Perfect little bites between classes.",
+    emoji: "🥪",
+    color: "cat-lavender",
+    image: FOOD_IMAGES.sandwich
   }
 ];
 
@@ -116,7 +113,7 @@ const initialFoods = [
   {
     id: 5,
     name: "Veg Fried Rice",
-    category: "Main Course",
+    category: "Chinese",
     price: 110,
     available: true,
     emoji: "🍚",
@@ -126,7 +123,7 @@ const initialFoods = [
   {
     id: 6,
     name: "Chocolate Brownie",
-    category: "Desserts",
+    category: "Chinese",
     price: 70,
     available: true,
     emoji: "🍫",
@@ -193,6 +190,7 @@ const initialOrders = [
 ];
 
 // LOCAL STORAGE
+
 function readStorage(key, fallback) {
   try {
     const saved = localStorage.getItem(key);
@@ -218,7 +216,124 @@ function usePersistentState(key, initialValue) {
   return [value, setValue];
 }
 
+// FOOD DATA MAPPING
+
+function mapDatabaseFood(food) {
+  const category = food.category_name || "Other";
+
+  const oldFood = initialFoods.find(
+    (item) => item.name === food.food_name
+  );
+
+  return {
+    id: food.food_id,
+    name: food.food_name,
+    category,
+    price: Number(food.price),
+    available: Boolean(Number(food.availability)),
+    description: food.description || "",
+    image: food.image || categoryImages[category] || "",
+    emoji: oldFood?.emoji || "🍽️",
+    color: oldFood?.color || "food-sage"
+  };
+}
+
+async function fetchFoodsFromDatabase() {
+  const response = await fetch(`${API_BASE}/foods`);
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.message || "Could not fetch food items");
+  }
+
+  return (data.foods || []).map(mapDatabaseFood);
+}
+
+// ORDER DATA MAPPING
+
+function formatOrderStatus(status) {
+  const value = String(status || "pending").toLowerCase();
+
+  const statuses = {
+    pending: "Received",
+    received: "Received",
+    accepted: "Preparing",
+    preparing: "Preparing",
+    ready: "Ready",
+    completed: "Completed",
+    cancelled: "Rejected",
+    rejected: "Rejected"
+  };
+
+  return statuses[value] || "Received";
+}
+
+function formatOrderItems(items) {
+  if (typeof items === "string") {
+    return items;
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return "Order items";
+  }
+
+  return items
+    .map((item) => {
+      const name =
+        item.food_name ||
+        item.name ||
+        item.item_name ||
+        "Food item";
+
+      const quantity = Number(item.quantity || 1);
+
+      return `${quantity} × ${name}`;
+    })
+    .join(", ");
+}
+
+function mapDatabaseOrder(order) {
+  const createdAt = order.created_at
+    ? new Date(order.created_at)
+    : null;
+
+  const validDate =
+    createdAt && !Number.isNaN(createdAt.getTime());
+
+  return {
+    ...order,
+    id: order.order_id ?? order.id,
+    customer:
+      order.customer_name ||
+      order.user_name ||
+      order.student_name ||
+      order.name ||
+      `Student #${order.user_id ?? "Unknown"}`,
+    items: formatOrderItems(
+      order.items || order.order_items || order.food_items
+    ),
+    total: Number(order.total_amount ?? order.total ?? 0),
+    time: validDate
+      ? createdAt.toLocaleTimeString("en-IN", {
+          hour: "2-digit",
+          minute: "2-digit"
+        })
+      : "",
+    date: validDate
+      ? createdAt.toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric"
+        })
+      : "",
+    status: formatOrderStatus(
+      order.order_status || order.status
+    )
+  };
+}
+
 // MAIN PROVIDER
+
 export function CanteenDataProvider({ children }) {
   const [foods, setFoods] = usePersistentState(
     "grabbit-foods-v2",
@@ -226,7 +341,7 @@ export function CanteenDataProvider({ children }) {
   );
 
   const [categories, setCategories] = usePersistentState(
-    "grabbit-categories-v2",
+    "grabbit-categories-v3",
     initialCategories
   );
 
@@ -235,92 +350,228 @@ export function CanteenDataProvider({ children }) {
     initialOrders
   );
 
-  // FETCH FOOD ITEMS FROM BACKEND
+  // FETCH FOOD ITEMS AND ORDERS
+
   useEffect(() => {
+    let active = true;
+
     const fetchFoods = async () => {
       try {
-        const response = await fetch("http://localhost:5001/api/foods");
-        const data = await response.json();
+        const databaseFoods = await fetchFoodsFromDatabase();
 
-        if (!response.ok || !data.success) {
-          throw new Error("Could not fetch food items");
+        if (active) {
+          setFoods(databaseFoods);
         }
-
-        const databaseFoods = data.foods.map((food) => {
-          const category = food.category_name || "Other";
-
-          const oldFood = initialFoods.find(
-            (item) => item.name === food.food_name
-          );
-
-          return {
-            id: food.food_id,
-            name: food.food_name,
-            category,
-            price: Number(food.price),
-            available: Boolean(Number(food.availability)),
-            description: food.description || "",
-            image: food.image || categoryImages[category] || "",
-            emoji: oldFood?.emoji || "🍽️",
-            color: oldFood?.color || "food-sage"
-          };
-        });
-
-        setFoods(databaseFoods);
       } catch (error) {
         console.error("Food fetching error:", error);
       }
     };
 
-    fetchFoods();
-  }, []);
+    const fetchOrders = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/orders`);
+        const data = await response.json();
 
-  // FOOD MANAGEMENT
-
-  const addFood = (food) => {
-    const newFood = {
-      ...food,
-      id: Date.now(),
-      available: true,
-      color: "food-sage",
-      image: food.image || categoryImages[food.category] || ""
-    };
-
-    setFoods((old) => [...old, newFood]);
-  };
-
-  const updateFood = (id, changes) => {
-    setFoods((old) =>
-      old.map((food) => {
-        if (food.id !== id) return food;
-
-        const updated = { ...food, ...changes };
-
-        if (changes.category && changes.category !== food.category) {
-          updated.image =
-            categoryImages[changes.category] || food.image;
+        if (!response.ok || !data.success) {
+          throw new Error(
+            data.message || "Could not fetch orders"
+          );
         }
 
-        return updated;
-      })
-    );
+        if (active) {
+          setOrders((data.orders || []).map(mapDatabaseOrder));
+        }
+      } catch (error) {
+        console.error("Order fetching error:", error);
+      }
+    };
+
+    fetchFoods();
+    fetchOrders();
+
+    const orderRefreshInterval = setInterval(fetchOrders, 10000);
+
+    return () => {
+      active = false;
+      clearInterval(orderRefreshInterval);
+    };
+  }, [setFoods, setOrders]);
+
+  // CATEGORY ID MAPPING
+
+  const getCategoryId = (categoryName) => {
+    const categoryIds = {
+      Beverages: 1,
+      "South Indian": 2,
+      Chinese: 3,
+      "North Indian": 4,
+      "Quick Bites": 5
+    };
+
+    return categoryIds[categoryName] || null;
   };
 
-  const removeFood = (id) => {
-    setFoods((old) => old.filter((food) => food.id !== id));
+  // REFRESH FOOD LIST FROM MYSQL
+
+  const refreshFoods = async () => {
+    const databaseFoods = await fetchFoodsFromDatabase();
+    setFoods(databaseFoods);
   };
 
-  const toggleFoodAvailability = (id) => {
-    setFoods((old) =>
-      old.map((food) =>
-        food.id === id
-          ? { ...food, available: !food.available }
-          : food
-      )
-    );
+  // ADD FOOD TO MYSQL
+
+  const addFood = async (food) => {
+    try {
+      const categoryId = getCategoryId(food.category);
+
+      if (!categoryId) {
+        throw new Error(
+          "Please select a valid database category."
+        );
+      }
+
+      const response = await fetch(`${API_BASE}/foods`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          food_name: food.name.trim(),
+          description: food.description || "",
+          price: Number(food.price),
+          image: categoryImages[food.category] || "",
+          category_id: categoryId
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not add food");
+      }
+
+      await refreshFoods();
+
+      return { success: true };
+    } catch (error) {
+      console.error("Add food error:", error);
+      alert(error.message || "Could not add food");
+      return { success: false };
+    }
+  };
+
+  // UPDATE FOOD IN MYSQL
+
+  const updateFood = async (id, changes) => {
+    try {
+      const categoryId = getCategoryId(changes.category);
+
+      if (!categoryId) {
+        throw new Error(
+          "Please select a valid database category."
+        );
+      }
+
+      const response = await fetch(`${API_BASE}/foods/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          food_name: changes.name.trim(),
+          description: changes.description || "",
+          price: Number(changes.price),
+          image: categoryImages[changes.category] || "",
+          category_id: categoryId
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not update food");
+      }
+
+      await refreshFoods();
+
+      return { success: true };
+    } catch (error) {
+      console.error("Update food error:", error);
+      alert(error.message || "Could not update food");
+      return { success: false };
+    }
+  };
+
+  // DELETE FOOD FROM MYSQL
+
+  const removeFood = async (id) => {
+    try {
+      const response = await fetch(`${API_BASE}/foods/${id}`, {
+        method: "DELETE"
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Could not delete food");
+      }
+
+      await refreshFoods();
+
+      return { success: true };
+    } catch (error) {
+      console.error("Delete food error:", error);
+      alert(error.message || "Could not delete food");
+      return { success: false };
+    }
+  };
+
+  // UPDATE FOOD AVAILABILITY IN MYSQL
+
+  const toggleFoodAvailability = async (id) => {
+    try {
+      const food = foods.find(
+        (item) => String(item.id) === String(id)
+      );
+
+      if (!food) {
+        throw new Error("Food item not found.");
+      }
+
+      const response = await fetch(
+        `${API_BASE}/foods/${id}/availability`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            availability: !food.available
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || "Could not update availability"
+        );
+      }
+
+      await refreshFoods();
+
+      return { success: true };
+    } catch (error) {
+      console.error("Availability update error:", error);
+      alert(error.message || "Could not update availability");
+      return { success: false };
+    }
   };
 
   // CATEGORY MANAGEMENT
+  // Categories remain locally managed because the current backend
+  // does not expose category CRUD endpoints.
 
   const addCategory = (category) => {
     const name = category.name.trim();
@@ -390,7 +641,6 @@ export function CanteenDataProvider({ children }) {
       )
     );
 
-    // Update the category name in every food item using it.
     if (existing.name !== name) {
       setFoods((old) =>
         old.map((food) =>
@@ -440,8 +690,10 @@ export function CanteenDataProvider({ children }) {
 
   // ORDER MANAGEMENT
 
-  const updateOrderStatus = (id, status) => {
-    const order = orders.find((item) => item.id === id);
+  const updateOrderStatus = async (id, status) => {
+    const order = orders.find(
+      (item) => String(item.id) === String(id)
+    );
 
     if (!order) return false;
 
@@ -457,15 +709,49 @@ export function CanteenDataProvider({ children }) {
       return false;
     }
 
-    setOrders((old) =>
-      old.map((item) =>
-        item.id === id
-          ? { ...item, status }
-          : item
-      )
-    );
+    const backendStatuses = {
+      Received: "pending",
+      Preparing: "preparing",
+      Ready: "ready",
+      Completed: "completed",
+      Rejected: "cancelled"
+    };
 
-    return true;
+    try {
+      const response = await fetch(
+        `${API_BASE}/orders/${id}/status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            status: backendStatuses[status]
+          })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || "Could not update order status"
+        );
+      }
+
+      setOrders((old) =>
+        old.map((item) =>
+          String(item.id) === String(id)
+            ? { ...item, status }
+            : item
+        )
+      );
+
+      return true;
+    } catch (error) {
+      console.error("Order status update error:", error);
+      return false;
+    }
   };
 
   return (
@@ -490,6 +776,7 @@ export function CanteenDataProvider({ children }) {
 }
 
 // CUSTOM HOOK
+
 export function useCanteenData() {
   const context = useContext(CanteenDataContext);
 

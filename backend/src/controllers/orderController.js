@@ -87,7 +87,7 @@ export const createOrder = async (req, res) => {
     }
 };
 
-// VIEW ALL ORDERS
+// VIEW ALL ORDERS WITH THEIR FOOD ITEMS
 export const getOrders = async (req, res) => {
     try {
         const [orders] = await pool.query(
@@ -97,7 +97,54 @@ export const getOrders = async (req, res) => {
              ORDER BY o.order_date DESC`
         );
 
-        res.json({ success: true, orders });
+        if (orders.length === 0) {
+            return res.json({
+                success: true,
+                orders: []
+            });
+        }
+
+        const orderIds = orders.map(order => order.order_id);
+        const placeholders = orderIds.map(() => "?").join(",");
+
+        const [items] = await pool.query(
+            `SELECT
+                oi.order_id,
+                oi.food_id,
+                oi.quantity,
+                oi.price,
+                f.food_name
+             FROM order_items oi
+             JOIN foods f ON oi.food_id = f.food_id
+             WHERE oi.order_id IN (${placeholders})`,
+            orderIds
+        );
+
+        const itemsByOrder = {};
+
+        for (const item of items) {
+            if (!itemsByOrder[item.order_id]) {
+                itemsByOrder[item.order_id] = [];
+            }
+
+            itemsByOrder[item.order_id].push({
+                food_id: item.food_id,
+                food_name: item.food_name,
+                quantity: item.quantity,
+                price: Number(item.price)
+            });
+        }
+
+        const ordersWithItems = orders.map(order => ({
+            ...order,
+            items: itemsByOrder[order.order_id] || []
+        }));
+
+        res.json({
+            success: true,
+            orders: ordersWithItems
+        });
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -137,6 +184,7 @@ export const getOrderById = async (req, res) => {
             order: orders[0],
             items
         });
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -153,7 +201,11 @@ export const getUserOrders = async (req, res) => {
             [req.params.userId]
         );
 
-        res.json({ success: true, orders });
+        res.json({
+            success: true,
+            orders
+        });
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -199,6 +251,7 @@ export const updateOrderStatus = async (req, res) => {
             success: true,
             message: "Order status updated successfully"
         });
+
     } catch (error) {
         res.status(500).json({
             success: false,
