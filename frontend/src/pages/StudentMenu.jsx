@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useCanteenData } from "../context/CanteenDataContext";
 import FoodCard from "../components/FoodCard";
+import grabbitLogo from "../assets/grabbit-logo.png";
 import "../styles/student-menu.css";
 
 function StudentMenu() {
@@ -14,9 +15,13 @@ function StudentMenu() {
 
   const categoryNames = [
     "All",
-    ...categories.map((category) =>
-      typeof category === "string" ? category : category.category_name
-    ).filter(Boolean)
+    ...categories
+      .map((category) =>
+        typeof category === "string"
+          ? category
+          : category.category_name
+      )
+      .filter(Boolean)
   ];
 
   const filteredFoods = foods.filter((food) => {
@@ -26,7 +31,7 @@ function StudentMenu() {
 
     const matchesSearch = (food.name || "")
       .toLowerCase()
-      .includes(searchQuery.toLowerCase());
+      .includes(searchQuery.toLowerCase().trim());
 
     return matchesCategory && matchesSearch;
   });
@@ -96,7 +101,8 @@ function StudentMenu() {
   );
 
   const cartTotal = cartItems.reduce(
-    (total, item) => total + Number(item.price) * item.quantity,
+    (total, item) =>
+      total + Number(item.price) * item.quantity,
     0
   );
 
@@ -141,30 +147,132 @@ function StudentMenu() {
       emptyCart();
     } catch (error) {
       console.error("Checkout error:", error);
-      alert(error.message || "Checkout failed. Please try again.");
+      alert(
+        error.message || "Checkout failed. Please try again."
+      );
     } finally {
       setIsCheckingOut(false);
     }
   };
 
+  const scrollToMenu = () => {
+    document
+      .getElementById("explore-menu")
+      ?.scrollIntoView({ behavior: "smooth" });
+  };
+
   return (
     <main className="student-menu">
+      {/* Top navigation */}
       <header className="student-menu-header">
-        <div>
-          <p>WELCOME TO GRABBIT</p>
-          <h1>Discover your favourites.</h1>
-          <p>Good food, less waiting.</p>
+        <img
+          src={grabbitLogo}
+          alt="Grabbit"
+          className="student-menu-logo"
+        />
+
+        <div className="student-campus-label">
+          <span className="campus-status-dot"></span>
+          <span>Your campus food stop</span>
         </div>
       </header>
 
-      <section className="student-menu-content">
+      {/* Welcome banner */}
+      <section className="student-hero">
+        <div className="student-hero-content">
+          <p className="student-eyebrow">
+            GOOD FOOD. ZERO WAITING.
+          </p>
+
+          <h1>
+            Hey there,
+            <br />
+            <span>Hungry student!</span>
+          </h1>
+
+          <p className="student-hero-description">
+            Your favourite campus meals are just a few
+            clicks away. Explore the menu and find
+            something delicious today!
+          </p>
+
+          <button
+            type="button"
+            className="student-hero-button"
+            onClick={scrollToMenu}
+          >
+            <span>Skip the Queue.</span> Grab Your Food.
+          </button>
+        </div>
+
+        <div className="student-hero-art" aria-hidden="true">
+          <span className="hero-sparkle sparkle-one">✦</span>
+          <span className="hero-sparkle sparkle-two">✦</span>
+          <span className="hero-sparkle sparkle-three">✳</span>
+
+          <div className="student-bunny-circle">
+            <span className="student-bunny">🐰</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Food menu */}
+      <section
+        className="student-menu-content"
+        id="explore-menu"
+      >
+        <div className="student-menu-title-row">
+          <div>
+            <p className="student-eyebrow">
+              MADE FRESH FOR YOU
+            </p>
+
+            <h2 className="student-section-title">
+              Explore the Menu<span>.</span>
+            </h2>
+
+            <p className="student-section-description">
+              Discover something tasty for your next campus break.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="student-items-count"
+            onClick={() =>
+              document
+                .getElementById("student-cart")
+                ?.scrollIntoView({ behavior: "smooth" })
+            }
+          >
+            <strong>{cartCount}</strong>
+            <span>items</span>
+          </button>
+        </div>
+
         <div className="student-menu-toolbar">
+          <span className="student-search-icon">⌕</span>
+
           <input
             type="text"
-            placeholder="Search for food..."
+            placeholder="Search for your favourites..."
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) =>
+              setSearchQuery(event.target.value)
+            }
+            aria-label="Search food"
           />
+
+          {searchQuery && (
+            <button
+              type="button"
+              className="student-search-clear"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+            >
+              ×
+            </button>
+          )}
         </div>
 
         <div className="student-category-list">
@@ -194,23 +302,37 @@ function StudentMenu() {
           </div>
         ) : (
           <div className="student-empty-state">
+            <span className="student-empty-icon">🥣</span>
             <h3>No food items found</h3>
             <p>Try another search or category.</p>
           </div>
         )}
       </section>
 
-      <section className="student-cart-section" id="student-cart">
+      {/* Shopping cart */}
+      <section
+        className="student-cart-section"
+        id="student-cart"
+      >
         <div className="student-cart-heading">
           <div>
-            <p>YOUR SELECTION</p>
-            <h2>Your Cart<span>.</span></h2>
+            <p className="student-eyebrow">
+              YOUR SELECTION
+            </p>
+
+            <h2>
+              Your Cart<span>.</span>
+            </h2>
           </div>
-          <span>{cartCount} items</span>
+
+          <span className="student-cart-count">
+            {cartCount} items
+          </span>
         </div>
 
         {cartItems.length === 0 ? (
-          <div className="student-empty-state">
+          <div className="student-empty-state student-cart-empty">
+            <span className="student-empty-icon">🛍️</span>
             <h3>Your cart is empty</h3>
             <p>Add something delicious from the menu!</p>
           </div>
@@ -222,7 +344,7 @@ function StudentMenu() {
                   className="student-cart-item"
                   key={item.id}
                 >
-                  <div>
+                  <div className="student-cart-item-info">
                     <h3>{item.name}</h3>
                     <p>₹{item.price} each</p>
                   </div>
@@ -231,6 +353,7 @@ function StudentMenu() {
                     <button
                       type="button"
                       onClick={() => decreaseQuantity(item.id)}
+                      aria-label={`Decrease ${item.name} quantity`}
                     >
                       −
                     </button>
@@ -240,13 +363,17 @@ function StudentMenu() {
                     <button
                       type="button"
                       onClick={() => increaseQuantity(item.id)}
+                      aria-label={`Increase ${item.name} quantity`}
                     >
                       +
                     </button>
                   </div>
 
-                  <strong>
-                    ₹{(Number(item.price) * item.quantity).toFixed(2)}
+                  <strong className="student-cart-item-price">
+                    ₹
+                    {(
+                      Number(item.price) * item.quantity
+                    ).toFixed(2)}
                   </strong>
                 </div>
               ))}
@@ -260,6 +387,7 @@ function StudentMenu() {
             <div className="student-cart-actions">
               <button
                 type="button"
+                className="student-clear-cart"
                 onClick={emptyCart}
                 disabled={isCheckingOut}
               >
@@ -268,6 +396,7 @@ function StudentMenu() {
 
               <button
                 type="button"
+                className="student-checkout-button"
                 onClick={checkout}
                 disabled={isCheckingOut}
               >
@@ -279,6 +408,11 @@ function StudentMenu() {
           </>
         )}
       </section>
+
+      <footer className="student-menu-footer">
+        <span>MADE WITH ♥ FOR CAMPUS CRAVINGS</span>
+        <span>GRABBIT © 2026</span>
+      </footer>
     </main>
   );
 }
