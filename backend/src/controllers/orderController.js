@@ -1,218 +1,208 @@
 
-import { orders, generateOrderId } from "../data/orderData.js";
-import { foods } from "../data/foods.js";
-// GET /api/orders
-export const getOrders = (req, res) => {
-  try {
-    return res.status(200).json({
-      success: true,
-      message: "Orders retrieved successfully",
-      data: {
-        orders
-      }
-    });
-  } catch (error) {
-    console.error("Error retrieving orders:", error);
+import pool from "../config/db.js";
 
-    return res.status(500).json({
-      success: false,
-      message: "Failed to retrieve orders"
-    });
-  }
-};
+// PLACE A NEW ORDER
+export const createOrder = async (req, res) => {
+    const { user_id, items } = req.body;
+    let connection;
 
-// GET /api/orders/:orderId
-export const getOrderById = (req, res) => {
-  try {
-    const { orderId } = req.params;
+    try {
+        if (!user_id || !Array.isArray(items) || items.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "User ID and order items are required"
+            });
+        }
 
-    const order = orders.find(
-      (item) => item.id === orderId
-    );
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
 
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: "Order not found"
-      });
-    }
+        let totalAmount = 0;
+        const orderItems = [];
 
-    return res.status(200).json({
-      success: true,
-      message: "Order retrieved successfully",
-      data: {
-        order
-      }
-    });
-  } catch (error) {
-    console.error("Error retrieving order:", error);
+        for (const item of items) {
+            const quantity = Number(item.quantity);
 
-    return res.status(500).json({
-      success: false,
-      message: "Failed to retrieve order"
-    });
-  }
-};
+            if (!Number.isInteger(quantity) || quantity <= 0) {
+                throw new Error("Each item must have a valid quantity");
+            }
 
+            const [foods] = await connection.query(
+                "SELECT food_id, price, availability FROM foods WHERE food_id = ?",
+                [item.food_id]
+            );
 
-const allowedTransitions = {
-  Pending: ["Preparing"],
-  Preparing: ["Ready"],
-  Ready: ["Completed"],
-  Completed: []
-};
+            if (foods.length === 0) {
+                throw new Error(`Food ID ${item.food_id} not found`);
+            }
 
-// PATCH /api/orders/:orderId/status
-export const updateOrderStatus = (req, res) => {
-  try {
-    const { orderId } = req.params;
-    const status = req.body?.status;
+            if (!foods[0].availability) {
+                throw new Error(`${foods[0].food_id} is unavailable`);
+            }
 
-    if (!status || typeof status !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "A valid status is required"
-      });
-    }
+            const price = Number(foods[0].price);
+            totalAmount += price * quantity;
 
-    const order = orders.find(
-      (item) => item.id === orderId
-    );
+            orderItems.push({
+                food_id: foods[0].food_id,
+                quantity,
+                price
+            });
+        }
 
-    if (!order) {
-      return res.status(404).json({
-        success: false,
-        message: "Order not found"
-      });
-    }
+        const [orderResult] = await connection.query(
+            "INSERT INTO orders (user_id, total_amount) VALUES (?, ?)",
+            [user_id, totalAmount]
+        );
 
-    const permittedStatuses = allowedTransitions[order.status];
+        const orderId = orderResult.insertId;
 
-    if (!permittedStatuses || !permittedStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: `Cannot change order status from ${order.status} to ${status}`
-      });
-    }
+        for (const item of orderItems) {
+            await connection.query(
+                `INSERT INTO order_items
+                 (order_id, food_id, quantity, price)
+                 VALUES (?, ?, ?, ?)`,
+                [orderId, item.food_id, item.quantity, item.price]
+            );
+        }
 
-    order.status = status;
+        await connection.commit();
 
-    return res.status(200).json({
-      success: true,
-      message: "Order status updated successfully",
-      data: {
-        order
-      }
-    });
-  } catch (error) {
-    console.error("Error updating order status:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to update order status"
-    });
-  }
-};
-
-export const createOrder = (req, res) => {
-  try {
-    const { studentId, items } = req.body ?? {};
-
-    // Validate student ID
-    if (
-      typeof studentId !== "string" ||
-      studentId.trim() === ""
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid studentId is required"
-      });
-    }
-
-    // Validate items array
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Order must contain at least one item"
-      });
-    }
-
-    const orderItems = [];
-
-    for (const item of items) {
-      // Validate food ID and quantity
-      if (
-        !item ||
-        !Number.isInteger(item.foodId) ||
-        !Number.isInteger(item.quantity) ||
-        item.quantity <= 0
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Each item must have a valid foodId and positive integer quantity"
+        res.status(201).json({
+            success: true,
+            message: "Order placed successfully",
+            order_id: orderId,
+            total_amount: totalAmount
         });
-      }
 
-      // Find food item
-      const food = foods.find(
-        (foodItem) => foodItem.id === item.foodId
-      );
+    } catch (error) {
+        if (connection) await connection.rollback();
 
-      if (!food) {
-        return res.status(404).json({
-          success: false,
-          message: `Food item with ID ${item.foodId} not found`
+        res.status(400).json({
+            success: false,
+            message: error.message
         });
-      }
-
-      // Check availability
-      if (!food.available) {
-        return res.status(400).json({
-          success: false,
-          message: `${food.name} is currently unavailable`
-        });
-      }
-
-      const subtotal = food.price * item.quantity;
-
-      orderItems.push({
-        foodId: food.id,
-        name: food.name,
-        quantity: item.quantity,
-        price: food.price,
-        subtotal
-      });
+    } finally {
+        if (connection) connection.release();
     }
+};
 
-    // Calculate total amount
-    const totalAmount = orderItems.reduce(
-      (total, item) => total + item.subtotal,
-      0
-    );
+// VIEW ALL ORDERS
+export const getOrders = async (req, res) => {
+    try {
+        const [orders] = await pool.query(
+            `SELECT o.*, u.name AS student_name
+             FROM orders o
+             JOIN users u ON o.user_id = u.user_id
+             ORDER BY o.order_date DESC`
+        );
 
-    // Create order
-    const order = {
-      id: generateOrderId(),
-      studentId: studentId.trim(),
-      items: orderItems,
-      totalAmount,
-      status: "Pending",
-      createdAt: new Date().toISOString()
-    };
+        res.json({ success: true, orders });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
 
-    orders.push(order);
+// VIEW A SPECIFIC ORDER WITH ITS ITEMS
+export const getOrderById = async (req, res) => {
+    try {
+        const [orders] = await pool.query(
+            `SELECT o.*, u.name AS student_name
+             FROM orders o
+             JOIN users u ON o.user_id = u.user_id
+             WHERE o.order_id = ?`,
+            [req.params.id]
+        );
 
-    return res.status(201).json({
-      success: true,
-      message: "Order placed successfully",
-      data: { order }
-    });
-  } catch (error) {
-    console.error("Error creating order:", error);
+        if (orders.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Order not found"
+            });
+        }
 
-    return res.status(500).json({
-      success: false,
-      message: "Failed to place order"
-    });
-  }
+        const [items] = await pool.query(
+            `SELECT oi.*, f.food_name
+             FROM order_items oi
+             JOIN foods f ON oi.food_id = f.food_id
+             WHERE oi.order_id = ?`,
+            [req.params.id]
+        );
+
+        res.json({
+            success: true,
+            order: orders[0],
+            items
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// VIEW ORDERS OF A PARTICULAR STUDENT
+export const getUserOrders = async (req, res) => {
+    try {
+        const [orders] = await pool.query(
+            "SELECT * FROM orders WHERE user_id = ? ORDER BY order_date DESC",
+            [req.params.userId]
+        );
+
+        res.json({ success: true, orders });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// UPDATE ORDER STATUS
+export const updateOrderStatus = async (req, res) => {
+    try {
+        const { status } = req.body;
+
+        const allowedStatuses = [
+            "pending",
+            "accepted",
+            "preparing",
+            "ready",
+            "completed",
+            "cancelled"
+        ];
+
+        if (!allowedStatuses.includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid order status"
+            });
+        }
+
+        const [result] = await pool.query(
+            "UPDATE orders SET status = ? WHERE order_id = ?",
+            [status, req.params.id]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Order not found"
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Order status updated successfully"
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
 };

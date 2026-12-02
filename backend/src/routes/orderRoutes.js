@@ -1,19 +1,20 @@
 
 import express from "express";
+
 import {
-  createOrder,
-  getOrders,
-  getOrderById,
-  updateOrderStatus
+    createOrder,
+    getOrders,
+    getOrderById,
+    getUserOrders,
+    updateOrderStatus
 } from "../controllers/orderController.js";
+
 const router = express.Router();
-router.patch("/:orderId/status", updateOrderStatus);
-// Retrieve all orders
-router.get("/", getOrders);
 
 router.post("/", createOrder);
-
-// Retrieve a specific order
-router.get("/:orderId", getOrderById);
+router.get("/", getOrders);
+router.get("/user/:userId", getUserOrders);
+router.get("/:id", getOrderById);
+router.patch("/:id/status", updateOrderStatus);
 
 export default router;

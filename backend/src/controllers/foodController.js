@@ -1,172 +1,157 @@
 
-import { foods, setFoods } from "../data/foods.js";
+import pool from "../config/db.js";
 
-// Validate food details
-function validateFood(data) {
-    const { name, price, category, image, available, description, tag } = data;
+// GET all food items
+export const getFoods = async (req, res) => {
+    try {
+        const [foods] = await pool.query(
+            `SELECT f.*, c.category_name
+             FROM foods f
+             LEFT JOIN categories c ON f.category_id = c.category_id`
+        );
 
-    if (
-        !name?.trim() ||
-        price === undefined ||
-        category === undefined ||
-        !image?.trim() ||
-        typeof available !== "boolean" ||
-        !description?.trim() ||
-        !tag?.trim()
-    ) {
-        return "All food fields are required.";
+        res.json({ success: true, foods });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
     }
-
-    if (typeof price !== "number" || price <= 0) {
-        return "Price must be a positive number.";
-    }
-
-    if (
-        typeof category !== "string" ||
-        typeof image !== "string" ||
-        typeof description !== "string" ||
-        typeof tag !== "string"
-    ) {
-        return "Invalid food field types.";
-    }
-
-    return null;
-}
-
-// GET: Retrieve all foods
-export const getAllFoods = (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: "Food items retrieved successfully",
-        data: foods
-    });
 };
 
-// GET: Retrieve one food
-export const getFoodById = (req, res) => {
-    const id = Number(req.params.id);
+// GET one food item
+export const getFoodById = async (req, res) => {
+    try {
+        const [foods] = await pool.query(
+            "SELECT * FROM foods WHERE food_id = ?",
+            [req.params.id]
+        );
 
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid food ID"
-        });
+        if (foods.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Food item not found"
+            });
+        }
+
+        res.json({ success: true, food: foods[0] });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
     }
-
-    const food = foods.find(item => item.id === id);
-
-    if (!food) {
-        return res.status(404).json({
-            success: false,
-            message: "Food item not found"
-        });
-    }
-
-    res.status(200).json({
-        success: true,
-        message: "Food item retrieved successfully",
-        data: food
-    });
 };
 
-// POST: Add a new food
-export const addFood = (req, res) => {
-    const error = validateFood(req.body);
+// ADD food item
+export const addFood = async (req, res) => {
+    try {
+        const { food_name, description, price, image, category_id } = req.body;
 
-    if (error) {
-        return res.status(400).json({
-            success: false,
-            message: error
+        if (!food_name || price === undefined || Number(price) < 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Food name and a valid price are required"
+            });
+        }
+
+        const [result] = await pool.query(
+            `INSERT INTO foods
+             (food_name, description, price, image, category_id)
+             VALUES (?, ?, ?, ?, ?)`,
+            [food_name, description || null, price, image || null, category_id || null]
+        );
+
+        res.status(201).json({
+            success: true,
+            message: "Food item added successfully",
+            food_id: result.insertId
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
     }
-
-    const newFood = {
-        id: foods.length
-            ? Math.max(...foods.map(item => item.id)) + 1
-            : 1,
-        ...req.body
-    };
-
-    setFoods([...foods, newFood]);
-
-    res.status(201).json({
-        success: true,
-        message: "Food item added successfully",
-        data: newFood
-    });
 };
 
-// PUT: Update an existing food
-export const updateFood = (req, res) => {
-    const id = Number(req.params.id);
+// UPDATE food item
+export const updateFood = async (req, res) => {
+    try {
+        const { food_name, description, price, image, category_id } = req.body;
 
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({
-            success: false,
-            message: "Invalid food ID"
-        });
+        const [result] = await pool.query(
+            `UPDATE foods
+             SET food_name = ?, description = ?, price = ?,
+                 image = ?, category_id = ?
+             WHERE food_id = ?`,
+            [
+                food_name,
+                description || null,
+                price,
+                image || null,
+                category_id || null,
+                req.params.id
+            ]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Food item not found"
+            });
+        }
+
+        res.json({ success: true, message: "Food item updated successfully" });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
     }
-
-    const index = foods.findIndex(item => item.id === id);
-
-    if (index === -1) {
-        return res.status(404).json({
-            success: false,
-            message: "Food item not found"
-        });
-    }
-
-    const error = validateFood(req.body);
-
-    if (error) {
-        return res.status(400).json({
-            success: false,
-            message: error
-        });
-    }
-
-    const updatedFood = {
-        id,
-        ...req.body
-    };
-
-    const updatedFoods = [...foods];
-    updatedFoods[index] = updatedFood;
-
-    setFoods(updatedFoods);
-
-    res.status(200).json({
-        success: true,
-        message: "Food item updated successfully",
-        data: updatedFood
-    });
 };
 
-// DELETE: Delete a food
-export const deleteFood = (req, res) => {
-    const id = Number(req.params.id);
+// DELETE food item
+export const deleteFood = async (req, res) => {
+    try {
+        const [result] = await pool.query(
+            "DELETE FROM foods WHERE food_id = ?",
+            [req.params.id]
+        );
 
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Food item not found"
+            });
+        }
+
+        res.json({ success: true, message: "Food item deleted successfully" });
+    } catch (error) {
+        res.status(500).json({
             success: false,
-            message: "Invalid food ID"
+            message: "Could not delete food item. It may be linked to an existing order."
         });
     }
+};
 
-    const food = foods.find(item => item.id === id);
+// CHANGE food availability
+export const updateFoodAvailability = async (req, res) => {
+    try {
+        const { availability } = req.body;
 
-    if (!food) {
-        return res.status(404).json({
-            success: false,
-            message: "Food item not found"
+        if (typeof availability !== "boolean" && availability !== 0 && availability !== 1) {
+            return res.status(400).json({
+                success: false,
+                message: "Availability must be true or false"
+            });
+        }
+
+        const [result] = await pool.query(
+            "UPDATE foods SET availability = ? WHERE food_id = ?",
+            [availability, req.params.id]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Food item not found"
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Food availability updated successfully"
         });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
     }
-
-    setFoods(foods.filter(item => item.id !== id));
-
-    res.status(200).json({
-        success: true,
-        message: "Food item deleted successfully",
-        data: food
-    });
 };

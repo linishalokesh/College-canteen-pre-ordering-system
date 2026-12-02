@@ -2,28 +2,21 @@
 import express from "express";
 
 import {
-    getAllFoods,
+    getFoods,
     getFoodById,
     addFood,
     updateFood,
-    deleteFood
+    deleteFood,
+    updateFoodAvailability
 } from "../controllers/foodController.js";
 
 const router = express.Router();
 
-// GET all food items
-router.get("/", getAllFoods);
-
-// GET a specific food item
+router.get("/", getFoods);
 router.get("/:id", getFoodById);
-
-// ADD a new food item
 router.post("/", addFood);
-
-// UPDATE a food item
 router.put("/:id", updateFood);
-
-// DELETE a food item
 router.delete("/:id", deleteFood);
+router.patch("/:id/availability", updateFoodAvailability);
 
 export default router;
