@@ -10,13 +10,23 @@ import {
     updateFoodAvailability
 } from "../controllers/foodController.js";
 
+import { protect, authorize } from "../middleware/authMiddleware.js";
+
 const router = express.Router();
 
+// Public routes
 router.get("/", getFoods);
 router.get("/:id", getFoodById);
-router.post("/", addFood);
-router.put("/:id", updateFood);
-router.delete("/:id", deleteFood);
-router.patch("/:id/availability", updateFoodAvailability);
+
+// Admin and Canteen routes
+router.post("/", protect, authorize("admin", "canteen"), addFood);
+router.put("/:id", protect, authorize("admin", "canteen"), updateFood);
+router.delete("/:id", protect, authorize("admin", "canteen"), deleteFood);
+router.patch(
+    "/:id/availability",
+    protect,
+    authorize("admin", "canteen"),
+    updateFoodAvailability
+);
 
 export default router;

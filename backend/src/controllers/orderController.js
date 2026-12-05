@@ -1,16 +1,19 @@
 
 import pool from "../config/db.js";
 
-// PLACE A NEW ORDER
+// PLACE A NEW ORDER (STUDENT ONLY)
 export const createOrder = async (req, res) => {
-    const { user_id, items } = req.body;
+    const { items } = req.body;
     let connection;
 
     try {
-        if (!user_id || !Array.isArray(items) || items.length === 0) {
+        // Get user ID from the verified JWT, not the request body.
+        const userId = req.user.id;
+
+        if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({
                 success: false,
-                message: "User ID and order items are required"
+                message: "Order items are required"
             });
         }
 
@@ -21,23 +24,29 @@ export const createOrder = async (req, res) => {
         const orderItems = [];
 
         for (const item of items) {
+            const foodId = Number(item.food_id);
             const quantity = Number(item.quantity);
 
-            if (!Number.isInteger(quantity) || quantity <= 0) {
-                throw new Error("Each item must have a valid quantity");
+            if (
+                !Number.isInteger(foodId) ||
+                foodId <= 0 ||
+                !Number.isInteger(quantity) ||
+                quantity <= 0
+            ) {
+                throw new Error("Each item must have a valid food ID and quantity");
             }
 
             const [foods] = await connection.query(
                 "SELECT food_id, price, availability FROM foods WHERE food_id = ?",
-                [item.food_id]
+                [foodId]
             );
 
             if (foods.length === 0) {
-                throw new Error(`Food ID ${item.food_id} not found`);
+                throw new Error(`Food ID ${foodId} not found`);
             }
 
             if (!foods[0].availability) {
-                throw new Error(`${foods[0].food_id} is unavailable`);
+                throw new Error(`Food ID ${foodId} is unavailable`);
             }
 
             const price = Number(foods[0].price);
@@ -52,7 +61,7 @@ export const createOrder = async (req, res) => {
 
         const [orderResult] = await connection.query(
             "INSERT INTO orders (user_id, total_amount) VALUES (?, ?)",
-            [user_id, totalAmount]
+            [userId, totalAmount]
         );
 
         const orderId = orderResult.insertId;
@@ -68,7 +77,7 @@ export const createOrder = async (req, res) => {
 
         await connection.commit();
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Order placed successfully",
             order_id: orderId,
@@ -76,9 +85,13 @@ export const createOrder = async (req, res) => {
         });
 
     } catch (error) {
-        if (connection) await connection.rollback();
+        if (connection) {
+            await connection.rollback();
+        }
 
-        res.status(400).json({
+        console.error("Create order error:", error);
+
+        return res.status(400).json({
             success: false,
             message: error.message
         });
@@ -87,7 +100,8 @@ export const createOrder = async (req, res) => {
     }
 };
 
-// VIEW ALL ORDERS WITH THEIR FOOD ITEMS
+
+// VIEW ALL ORDERS (CANTEEN AND ADMIN)
 export const getOrders = async (req, res) => {
     try {
         const [orders] = await pool.query(
@@ -140,20 +154,23 @@ export const getOrders = async (req, res) => {
             items: itemsByOrder[order.order_id] || []
         }));
 
-        res.json({
+        return res.json({
             success: true,
             orders: ordersWithItems
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Get orders error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to retrieve orders"
         });
     }
 };
 
-// VIEW A SPECIFIC ORDER WITH ITS ITEMS
+
+// VIEW A SPECIFIC ORDER
 export const getOrderById = async (req, res) => {
     try {
         const [orders] = await pool.query(
@@ -171,6 +188,19 @@ export const getOrderById = async (req, res) => {
             });
         }
 
+        const order = orders[0];
+
+        // Students can only view their own orders.
+        if (
+            req.user.role === "student" &&
+            Number(order.user_id) !== Number(req.user.id)
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "You are not allowed to view this order"
+            });
+        }
+
         const [items] = await pool.query(
             `SELECT oi.*, f.food_name
              FROM order_items oi
@@ -179,42 +209,70 @@ export const getOrderById = async (req, res) => {
             [req.params.id]
         );
 
-        res.json({
+        return res.json({
             success: true,
-            order: orders[0],
+            order,
             items
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Get order error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to retrieve order"
         });
     }
 };
 
+
 // VIEW ORDERS OF A PARTICULAR STUDENT
 export const getUserOrders = async (req, res) => {
     try {
+        const requestedUserId = Number(req.params.userId);
+
+        if (!Number.isInteger(requestedUserId) || requestedUserId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid user ID"
+            });
+        }
+
+        // Students can only view their own order history.
+        if (
+            req.user.role === "student" &&
+            requestedUserId !== Number(req.user.id)
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "You are not allowed to view these orders"
+            });
+        }
+
         const [orders] = await pool.query(
-            "SELECT * FROM orders WHERE user_id = ? ORDER BY order_date DESC",
-            [req.params.userId]
+            `SELECT * FROM orders
+             WHERE user_id = ?
+             ORDER BY order_date DESC`,
+            [requestedUserId]
         );
 
-        res.json({
+        return res.json({
             success: true,
             orders
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Get user orders error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to retrieve user orders"
         });
     }
 };
 
-// UPDATE ORDER STATUS
+
+// UPDATE ORDER STATUS (CANTEEN AND ADMIN)
 export const updateOrderStatus = async (req, res) => {
     try {
         const { status } = req.body;
@@ -247,15 +305,17 @@ export const updateOrderStatus = async (req, res) => {
             });
         }
 
-        res.json({
+        return res.json({
             success: true,
             message: "Order status updated successfully"
         });
 
     } catch (error) {
-        res.status(500).json({
+        console.error("Update order status error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: error.message
+            message: "Failed to update order status"
         });
     }
 };
