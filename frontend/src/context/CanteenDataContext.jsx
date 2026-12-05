@@ -1,11 +1,20 @@
 
 /* eslint-disable react-refresh/only-export-components */
 
+
 import { createContext, useContext, useEffect, useState } from "react";
 
 const CanteenDataContext = createContext(null);
 
 const API_BASE = "http://localhost:5001/api";
+
+const getAuthHeaders = () => {
+  const token = localStorage.getItem("grabbit_token");
+
+  return {
+    ...(token && { Authorization: `Bearer ${token}` })
+  };
+};
 
 export const FOOD_IMAGES = {
   dosa: "https://images.unsplash.com/photo-1743615467204-8fdaa85ff2db?auto=format&fit=crop&w=900&q=85",
@@ -315,16 +324,16 @@ function mapDatabaseOrder(order) {
     total: Number(order.total_amount ?? order.total ?? 0),
     time: validDate
       ? createdAt.toLocaleTimeString("en-IN", {
-          hour: "2-digit",
-          minute: "2-digit"
-        })
+        hour: "2-digit",
+        minute: "2-digit"
+      })
       : "",
     date: validDate
       ? createdAt.toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric"
-        })
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      })
       : "",
     status: formatOrderStatus(
       order.order_status || order.status
@@ -369,8 +378,9 @@ export function CanteenDataProvider({ children }) {
 
     const fetchOrders = async () => {
       try {
-        const response = await fetch(`${API_BASE}/orders`);
-        const data = await response.json();
+        const response = await fetch(`${API_BASE}/orders`, {
+          headers: getAuthHeaders()
+        }); const data = await response.json();
 
         if (!response.ok || !data.success) {
           throw new Error(
@@ -632,11 +642,11 @@ export function CanteenDataProvider({ children }) {
       old.map((category) =>
         category.id === id
           ? {
-              ...category,
-              ...changes,
-              name,
-              image: categoryImages[name] || category.image
-            }
+            ...category,
+            ...changes,
+            name,
+            image: categoryImages[name] || category.image
+          }
           : category
       )
     );
@@ -646,10 +656,10 @@ export function CanteenDataProvider({ children }) {
         old.map((food) =>
           food.category === existing.name
             ? {
-                ...food,
-                category: name,
-                image: categoryImages[name] || food.image
-              }
+              ...food,
+              category: name,
+              image: categoryImages[name] || food.image
+            }
             : food
         )
       );

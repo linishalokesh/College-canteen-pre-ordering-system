@@ -6,9 +6,15 @@ const generateToken = (user) => {
         throw new Error("JWT_SECRET is not configured");
     }
 
+    const userId = user.id ?? user.user_id;
+
+    if (!userId) {
+        throw new Error("User ID is required to generate a token");
+    }
+
     return jwt.sign(
         {
-            id: user.id,
+            id: userId,
             email: user.email,
             role: user.role
         },

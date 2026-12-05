@@ -1,14 +1,19 @@
 
 import bcrypt from "bcrypt";
-import { randomUUID } from "crypto";
-import users from "../data/users.js";
+import pool from "../config/db.js";
 import generateToken from "../utils/generateToken.js";
 
-const isValidEmail = (email) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-};
+const isValidEmail = (email) =>
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-// Register a new user
+const publicUser = (user) => ({
+    id: user.user_id,
+    name: user.name,
+    email: user.email,
+    role: user.role
+});
+
+// Register a new student
 export const register = async (req, res) => {
     try {
         const { name, email, password } = req.body;
@@ -27,12 +32,27 @@ export const register = async (req, res) => {
             });
         }
 
+        const normalizedName = name.trim();
         const normalizedEmail = email.trim().toLowerCase();
 
         if (!isValidEmail(normalizedEmail)) {
             return res.status(400).json({
                 success: false,
                 message: "Please provide a valid email address"
+            });
+        }
+
+        if (normalizedName.length > 100) {
+            return res.status(400).json({
+                success: false,
+                message: "Name cannot exceed 100 characters"
+            });
+        }
+
+        if (normalizedEmail.length > 100) {
+            return res.status(400).json({
+                success: false,
+                message: "Email cannot exceed 100 characters"
             });
         }
 
@@ -43,18 +63,12 @@ export const register = async (req, res) => {
             });
         }
 
-        if (name.trim().length > 100) {
-            return res.status(400).json({
-                success: false,
-                message: "Name cannot exceed 100 characters"
-            });
-        }
-
-        const existingUser = users.find(
-            user => user.email === normalizedEmail
+        const [existingUsers] = await pool.execute(
+            "SELECT user_id FROM users WHERE email = ? LIMIT 1",
+            [normalizedEmail]
         );
 
-        if (existingUser) {
+        if (existingUsers.length > 0) {
             return res.status(409).json({
                 success: false,
                 message: "Email is already registered"
@@ -63,34 +77,44 @@ export const register = async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const newUser = {
-            id: randomUUID(),
-            name: name.trim(),
+        // Public registration always creates a student.
+        const [result] = await pool.execute(
+            `INSERT INTO users (name, email, password, role)
+             VALUES (?, ?, ?, 'student')`,
+            [normalizedName, normalizedEmail, hashedPassword]
+        );
+
+        const user = {
+            user_id: result.insertId,
+            name: normalizedName,
             email: normalizedEmail,
-            password: hashedPassword,
             role: "student"
         };
 
-        users.push(newUser);
-
-        const token = generateToken(newUser);
+        const token = generateToken({
+            id: user.user_id,
+            email: user.email,
+            role: user.role
+        });
 
         return res.status(201).json({
             success: true,
             message: "User registered successfully",
             data: {
-                user: {
-                    id: newUser.id,
-                    name: newUser.name,
-                    email: newUser.email,
-                    role: newUser.role
-                },
+                user: publicUser(user),
                 token
             }
         });
 
     } catch (error) {
         console.error("Registration error:", error);
+
+        if (error.code === "ER_DUP_ENTRY") {
+            return res.status(409).json({
+                success: false,
+                message: "Email is already registered"
+            });
+        }
 
         return res.status(500).json({
             success: false,
@@ -100,7 +124,7 @@ export const register = async (req, res) => {
 };
 
 
-// Login an existing user
+// Login an existing user of any registered role
 export const login = async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -126,16 +150,22 @@ export const login = async (req, res) => {
             });
         }
 
-        const user = users.find(
-            user => user.email === normalizedEmail
+        const [rows] = await pool.execute(
+            `SELECT user_id, name, email, password, role
+             FROM users
+             WHERE email = ?
+             LIMIT 1`,
+            [normalizedEmail]
         );
 
-        if (!user) {
+        if (rows.length === 0) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
             });
         }
+
+        const user = rows[0];
 
         const isPasswordValid = await bcrypt.compare(
             password,
@@ -149,18 +179,17 @@ export const login = async (req, res) => {
             });
         }
 
-        const token = generateToken(user);
+        const token = generateToken({
+            id: user.user_id,
+            email: user.email,
+            role: user.role
+        });
 
         return res.status(200).json({
             success: true,
             message: "Login successful",
             data: {
-                user: {
-                    id: user.id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role
-                },
+                user: publicUser(user),
                 token
             }
         });
@@ -177,28 +206,37 @@ export const login = async (req, res) => {
 
 
 // Get currently authenticated user
-export const getMe = (req, res) => {
-    const user = users.find(
-        user => user.id === req.user.id
-    );
+export const getMe = async (req, res) => {
+    try {
+        const [rows] = await pool.execute(
+            `SELECT user_id, name, email, role
+             FROM users
+             WHERE user_id = ?
+             LIMIT 1`,
+            [req.user.id]
+        );
 
-    if (!user) {
-        return res.status(404).json({
+        if (rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "User details retrieved successfully",
+            data: {
+                user: publicUser(rows[0])
+            }
+        });
+
+    } catch (error) {
+        console.error("Get user error:", error);
+
+        return res.status(500).json({
             success: false,
-            message: "User not found"
+            message: "Internal server error"
         });
     }
-
-    return res.status(200).json({
-        success: true,
-        message: "User details retrieved successfully",
-        data: {
-            user: {
-                id: user.id,
-                name: user.name,
-                email: user.email,
-                role: user.role
-            }
-        }
-    });
 };
