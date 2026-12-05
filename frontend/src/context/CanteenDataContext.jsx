@@ -1,20 +1,28 @@
 
 /* eslint-disable react-refresh/only-export-components */
 
-
 import { createContext, useContext, useEffect, useState } from "react";
 
 const CanteenDataContext = createContext(null);
 
 const API_BASE = "http://localhost:5001/api";
 
+// AUTHENTICATION HEADERS
+
 const getAuthHeaders = () => {
   const token = localStorage.getItem("grabbit_token");
 
-  return {
-    ...(token && { Authorization: `Bearer ${token}` })
-  };
+  return token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
 };
+
+const getJsonAuthHeaders = () => ({
+  "Content-Type": "application/json",
+  ...getAuthHeaders()
+});
+
+// FOOD IMAGES
 
 export const FOOD_IMAGES = {
   dosa: "https://images.unsplash.com/photo-1743615467204-8fdaa85ff2db?auto=format&fit=crop&w=900&q=85",
@@ -34,7 +42,8 @@ const categoryImages = {
   "Main Course": FOOD_IMAGES.rice
 };
 
-// These IDs match the actual MySQL categories table.
+// DATABASE CATEGORY IDs
+
 const initialCategories = [
   {
     id: 1,
@@ -324,16 +333,16 @@ function mapDatabaseOrder(order) {
     total: Number(order.total_amount ?? order.total ?? 0),
     time: validDate
       ? createdAt.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit"
-      })
+          hour: "2-digit",
+          minute: "2-digit"
+        })
       : "",
     date: validDate
       ? createdAt.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
-      })
+          day: "2-digit",
+          month: "short",
+          year: "numeric"
+        })
       : "",
     status: formatOrderStatus(
       order.order_status || order.status
@@ -377,25 +386,39 @@ export function CanteenDataProvider({ children }) {
     };
 
     const fetchOrders = async () => {
-      try {
-        const response = await fetch(`${API_BASE}/orders`, {
-          headers: getAuthHeaders()
-        }); const data = await response.json();
+  try {
+    const token = localStorage.getItem("grabbit_token");
+    const savedUser = localStorage.getItem("grabbit_user");
 
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Could not fetch orders"
-          );
-        }
+    if (!token || !savedUser) return;
 
-        if (active) {
-          setOrders((data.orders || []).map(mapDatabaseOrder));
-        }
-      } catch (error) {
-        console.error("Order fetching error:", error);
+    const user = JSON.parse(savedUser);
+    const role = user.role?.toLowerCase();
+
+    // Students must not fetch all orders.
+    if (role === "student") return;
+
+    if (role !== "admin" && role !== "canteen") return;
+
+    const response = await fetch(`${API_BASE}/orders`, {
+      headers: {
+        Authorization: `Bearer ${token}`
       }
-    };
+    });
 
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Could not fetch orders");
+    }
+
+    if (active) {
+      setOrders((data.orders || []).map(mapDatabaseOrder));
+    }
+  } catch (error) {
+    console.error("Order fetching error:", error);
+  }
+};
     fetchFoods();
     fetchOrders();
 
@@ -421,6 +444,18 @@ export function CanteenDataProvider({ children }) {
     return categoryIds[categoryName] || null;
   };
 
+  // CHECK LOGIN TOKEN
+
+  const ensureAuthenticated = () => {
+    const token = localStorage.getItem("grabbit_token");
+
+    if (!token) {
+      throw new Error("Authentication token missing. Please log in again.");
+    }
+
+    return token;
+  };
+
   // REFRESH FOOD LIST FROM MYSQL
 
   const refreshFoods = async () => {
@@ -432,19 +467,17 @@ export function CanteenDataProvider({ children }) {
 
   const addFood = async (food) => {
     try {
+      ensureAuthenticated();
+
       const categoryId = getCategoryId(food.category);
 
       if (!categoryId) {
-        throw new Error(
-          "Please select a valid database category."
-        );
+        throw new Error("Please select a valid database category.");
       }
 
       const response = await fetch(`${API_BASE}/foods`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: getJsonAuthHeaders(),
         body: JSON.stringify({
           food_name: food.name.trim(),
           description: food.description || "",
@@ -474,19 +507,17 @@ export function CanteenDataProvider({ children }) {
 
   const updateFood = async (id, changes) => {
     try {
+      ensureAuthenticated();
+
       const categoryId = getCategoryId(changes.category);
 
       if (!categoryId) {
-        throw new Error(
-          "Please select a valid database category."
-        );
+        throw new Error("Please select a valid database category.");
       }
 
       const response = await fetch(`${API_BASE}/foods/${id}`, {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: getJsonAuthHeaders(),
         body: JSON.stringify({
           food_name: changes.name.trim(),
           description: changes.description || "",
@@ -516,8 +547,11 @@ export function CanteenDataProvider({ children }) {
 
   const removeFood = async (id) => {
     try {
+      ensureAuthenticated();
+
       const response = await fetch(`${API_BASE}/foods/${id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: getAuthHeaders()
       });
 
       const data = await response.json();
@@ -540,6 +574,8 @@ export function CanteenDataProvider({ children }) {
 
   const toggleFoodAvailability = async (id) => {
     try {
+      ensureAuthenticated();
+
       const food = foods.find(
         (item) => String(item.id) === String(id)
       );
@@ -552,9 +588,7 @@ export function CanteenDataProvider({ children }) {
         `${API_BASE}/foods/${id}/availability`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json"
-          },
+          headers: getJsonAuthHeaders(),
           body: JSON.stringify({
             availability: !food.available
           })
@@ -564,9 +598,7 @@ export function CanteenDataProvider({ children }) {
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Could not update availability"
-        );
+        throw new Error(data.message || "Could not update availability");
       }
 
       await refreshFoods();
@@ -580,8 +612,8 @@ export function CanteenDataProvider({ children }) {
   };
 
   // CATEGORY MANAGEMENT
-  // Categories remain locally managed because the current backend
-  // does not expose category CRUD endpoints.
+  // Categories remain locally managed because the backend
+  // does not currently expose category CRUD endpoints.
 
   const addCategory = (category) => {
     const name = category.name.trim();
@@ -642,11 +674,11 @@ export function CanteenDataProvider({ children }) {
       old.map((category) =>
         category.id === id
           ? {
-            ...category,
-            ...changes,
-            name,
-            image: categoryImages[name] || category.image
-          }
+              ...category,
+              ...changes,
+              name,
+              image: categoryImages[name] || category.image
+            }
           : category
       )
     );
@@ -656,10 +688,10 @@ export function CanteenDataProvider({ children }) {
         old.map((food) =>
           food.category === existing.name
             ? {
-              ...food,
-              category: name,
-              image: categoryImages[name] || food.image
-            }
+                ...food,
+                category: name,
+                image: categoryImages[name] || food.image
+              }
             : food
         )
       );
@@ -701,40 +733,40 @@ export function CanteenDataProvider({ children }) {
   // ORDER MANAGEMENT
 
   const updateOrderStatus = async (id, status) => {
-    const order = orders.find(
-      (item) => String(item.id) === String(id)
-    );
-
-    if (!order) return false;
-
-    const allowedTransitions = {
-      Received: ["Preparing", "Rejected"],
-      Preparing: ["Ready"],
-      Ready: ["Completed"],
-      Completed: [],
-      Rejected: []
-    };
-
-    if (!allowedTransitions[order.status]?.includes(status)) {
-      return false;
-    }
-
-    const backendStatuses = {
-      Received: "pending",
-      Preparing: "preparing",
-      Ready: "ready",
-      Completed: "completed",
-      Rejected: "cancelled"
-    };
-
     try {
+      ensureAuthenticated();
+
+      const order = orders.find(
+        (item) => String(item.id) === String(id)
+      );
+
+      if (!order) return false;
+
+      const allowedTransitions = {
+        Received: ["Preparing", "Rejected"],
+        Preparing: ["Ready"],
+        Ready: ["Completed"],
+        Completed: [],
+        Rejected: []
+      };
+
+      if (!allowedTransitions[order.status]?.includes(status)) {
+        return false;
+      }
+
+      const backendStatuses = {
+        Received: "pending",
+        Preparing: "preparing",
+        Ready: "ready",
+        Completed: "completed",
+        Rejected: "cancelled"
+      };
+
       const response = await fetch(
         `${API_BASE}/orders/${id}/status`,
         {
           method: "PATCH",
-          headers: {
-            "Content-Type": "application/json"
-          },
+          headers: getJsonAuthHeaders(),
           body: JSON.stringify({
             status: backendStatuses[status]
           })
@@ -744,9 +776,7 @@ export function CanteenDataProvider({ children }) {
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Could not update order status"
-        );
+        throw new Error(data.message || "Could not update order status");
       }
 
       setOrders((old) =>
@@ -760,6 +790,7 @@ export function CanteenDataProvider({ children }) {
       return true;
     } catch (error) {
       console.error("Order status update error:", error);
+      alert(error.message || "Could not update order status");
       return false;
     }
   };

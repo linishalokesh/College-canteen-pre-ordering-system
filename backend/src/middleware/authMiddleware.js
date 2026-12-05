@@ -88,13 +88,20 @@ export const authorize = (...allowedRoles) => {
             });
         }
 
-        if (!allowedRoles.includes(req.user.role)) {
-            return res.status(403).json({
-                success: false,
-                message: "You are not authorized to access this resource"
-            });
-        }
+        console.log("AUTHORIZATION CHECK:", {
+  userId: req.user.id,
+  role: req.user.role,
+  allowedRoles: allowedRoles
+});
+
+if (!allowedRoles.includes(req.user.role)) {
+  return res.status(403).json({
+    success: false,
+    message: "You are not authorized to access this resource"
+  });
+}
 
         next();
     };
+    
 };

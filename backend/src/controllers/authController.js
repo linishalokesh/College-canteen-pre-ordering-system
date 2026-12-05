@@ -240,3 +240,28 @@ export const getMe = async (req, res) => {
         });
     }
 };
+// Get all registered students (Admin only)
+export const getStudents = async (req, res) => {
+    try {
+        const [students] = await pool.execute(
+            `SELECT user_id, name, email, role
+             FROM users
+             WHERE role = 'student'
+             ORDER BY user_id DESC`
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Students retrieved successfully",
+            data: students
+        });
+
+    } catch (error) {
+        console.error("Get students error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve students"
+        });
+    }
+};

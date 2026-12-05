@@ -1,9 +1,14 @@
 
 import { useState } from "react";
+
 import { useCanteenData } from "../context/CanteenDataContext";
 import FoodCard from "../components/FoodCard";
+
 import grabbitLogo from "../assets/grabbit-logo.png";
 import "../styles/student-menu.css";
+
+const API_BASE =
+  import.meta.env.VITE_API_URL || "http://localhost:5001";
 
 function StudentMenu() {
   const { foods = [], categories = [] } = useCanteenData();
@@ -13,13 +18,14 @@ function StudentMenu() {
   const [cart, setCart] = useState([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
 
+  // CATEGORY FILTERING
   const categoryNames = [
     "All",
     ...categories
       .map((category) =>
         typeof category === "string"
           ? category
-          : category.category_name
+          : category.category_name || category.name
       )
       .filter(Boolean)
   ];
@@ -36,6 +42,7 @@ function StudentMenu() {
     return matchesCategory && matchesSearch;
   });
 
+  // ADD FOOD TO CART
   const addToCart = (food) => {
     if (!food.available) return;
 
@@ -59,6 +66,7 @@ function StudentMenu() {
     });
   };
 
+  // INCREASE QUANTITY
   const increaseQuantity = (foodId) => {
     setCart((previousCart) =>
       previousCart.map((item) =>
@@ -69,6 +77,7 @@ function StudentMenu() {
     );
   };
 
+  // DECREASE QUANTITY
   const decreaseQuantity = (foodId) => {
     setCart((previousCart) =>
       previousCart
@@ -81,8 +90,10 @@ function StudentMenu() {
     );
   };
 
+  // EMPTY CART
   const emptyCart = () => setCart([]);
 
+  // CART ITEMS
   const cartItems = cart
     .map((item) => {
       const food = foods.find(
@@ -95,17 +106,20 @@ function StudentMenu() {
     })
     .filter(Boolean);
 
+  // CART COUNT
   const cartCount = cart.reduce(
     (total, item) => total + item.quantity,
     0
   );
 
+  // CART TOTAL
   const cartTotal = cartItems.reduce(
     (total, item) =>
       total + Number(item.price) * item.quantity,
     0
   );
 
+  // CHECKOUT AND PLACE ORDER
   const checkout = async () => {
     if (!cartItems.length) {
       alert("Your cart is empty!");
@@ -115,15 +129,36 @@ function StudentMenu() {
     setIsCheckingOut(true);
 
     try {
+      // GET LOGIN DETAILS
+      const token = localStorage.getItem("grabbit_token");
+      const savedUser = localStorage.getItem("grabbit_user");
+
+      if (!token || !savedUser) {
+        throw new Error(
+          "Please log in again to place your order."
+        );
+      }
+
+      const user = JSON.parse(savedUser);
+      const userId = user.id ?? user.user_id;
+
+      if (!userId) {
+        throw new Error(
+          "Unable to identify your account. Please log in again."
+        );
+      }
+
+      // SEND ORDER TO MYSQL THROUGH BACKEND
       const response = await fetch(
-        "http://localhost:5001/api/orders",
+        `${API_BASE}/api/orders`,
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
           },
           body: JSON.stringify({
-            user_id: 2,
+            user_id: userId,
             items: cartItems.map((item) => ({
               food_id: Number(item.food_id ?? item.id),
               quantity: item.quantity
@@ -134,27 +169,37 @@ function StudentMenu() {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || data.success === false) {
         throw new Error(
           data.message || "Unable to place your order."
         );
       }
 
+      // SUCCESS MESSAGE
       alert(
-        `Order placed successfully!\nOrder ID: ${data.order_id}\nTotal: ₹${data.total_amount}`
+        `Order placed successfully!\nOrder ID: ${
+          data.order_id ?? data.order?.order_id ?? "Confirmed"
+        }\nTotal: ₹${
+          data.total_amount ?? cartTotal
+        }`
       );
 
+      // CLEAR CART AFTER SUCCESS
       emptyCart();
+
     } catch (error) {
       console.error("Checkout error:", error);
+
       alert(
         error.message || "Checkout failed. Please try again."
       );
+
     } finally {
       setIsCheckingOut(false);
     }
   };
 
+  // SCROLL TO MENU
   const scrollToMenu = () => {
     document
       .getElementById("explore-menu")
@@ -163,7 +208,8 @@ function StudentMenu() {
 
   return (
     <main className="student-menu">
-      {/* Top navigation */}
+
+      {/* TOP NAVIGATION */}
       <header className="student-menu-header">
         <img
           src={grabbitLogo}
@@ -177,9 +223,10 @@ function StudentMenu() {
         </div>
       </header>
 
-      {/* Welcome banner */}
+      {/* WELCOME BANNER */}
       <section className="student-hero">
         <div className="student-hero-content">
+
           <p className="student-eyebrow">
             GOOD FOOD. ZERO WAITING.
           </p>
@@ -203,6 +250,7 @@ function StudentMenu() {
           >
             <span>Skip the Queue.</span> Grab Your Food.
           </button>
+
         </div>
 
         <div className="student-hero-art" aria-hidden="true">
@@ -216,12 +264,13 @@ function StudentMenu() {
         </div>
       </section>
 
-      {/* Food menu */}
+      {/* FOOD MENU */}
       <section
         className="student-menu-content"
         id="explore-menu"
       >
         <div className="student-menu-title-row">
+
           <div>
             <p className="student-eyebrow">
               MADE FRESH FOR YOU
@@ -248,8 +297,10 @@ function StudentMenu() {
             <strong>{cartCount}</strong>
             <span>items</span>
           </button>
+
         </div>
 
+        {/* SEARCH BAR */}
         <div className="student-menu-toolbar">
           <span className="student-search-icon">⌕</span>
 
@@ -275,6 +326,7 @@ function StudentMenu() {
           )}
         </div>
 
+        {/* CATEGORIES */}
         <div className="student-category-list">
           {categoryNames.map((category) => (
             <button
@@ -290,6 +342,7 @@ function StudentMenu() {
           ))}
         </div>
 
+        {/* FOOD CARDS */}
         {filteredFoods.length > 0 ? (
           <div className="student-food-grid">
             {filteredFoods.map((food) => (
@@ -309,12 +362,13 @@ function StudentMenu() {
         )}
       </section>
 
-      {/* Shopping cart */}
+      {/* SHOPPING CART */}
       <section
         className="student-cart-section"
         id="student-cart"
       >
         <div className="student-cart-heading">
+
           <div>
             <p className="student-eyebrow">
               YOUR SELECTION
@@ -328,6 +382,7 @@ function StudentMenu() {
           <span className="student-cart-count">
             {cartCount} items
           </span>
+
         </div>
 
         {cartItems.length === 0 ? (
@@ -338,6 +393,7 @@ function StudentMenu() {
           </div>
         ) : (
           <>
+            {/* CART ITEMS */}
             <div className="student-cart-items">
               {cartItems.map((item) => (
                 <div
@@ -379,11 +435,13 @@ function StudentMenu() {
               ))}
             </div>
 
+            {/* TOTAL */}
             <div className="student-cart-total">
               <span>Total Amount</span>
               <strong>₹{cartTotal.toFixed(2)}</strong>
             </div>
 
+            {/* CART ACTIONS */}
             <div className="student-cart-actions">
               <button
                 type="button"
@@ -409,10 +467,12 @@ function StudentMenu() {
         )}
       </section>
 
+      {/* FOOTER */}
       <footer className="student-menu-footer">
         <span>MADE WITH ♥ FOR CAMPUS CRAVINGS</span>
         <span>GRABBIT © 2026</span>
       </footer>
+
     </main>
   );
 }

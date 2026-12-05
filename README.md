@@ -10,8 +10,7 @@ This module is responsible for managing canteen operations.
 - React.js
 - Node.js
 - Express.js
-- MongoDB
-
+- MySQL WorkBench
 ### Features
 - Dashboard and order overview
 - Food item management

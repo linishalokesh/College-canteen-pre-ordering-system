@@ -19,6 +19,7 @@ function AuthPage() {
   const [searchParams] = useSearchParams();
 
   const isSignup = location.pathname === "/signup";
+
   const selectedRole = isSignup
     ? "student"
     : (searchParams.get("role") || "student").toLowerCase();
@@ -35,6 +36,7 @@ function AuthPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
     setError("");
     setSuccess("");
     setLoading(true);
@@ -62,16 +64,21 @@ function AuthPage() {
 
       const { user, token } = result.data;
 
+      if (!user) {
+        throw new Error("User details were not received from the server.");
+      }
+
       if (user.role?.toLowerCase() !== selectedRole) {
         throw new Error(
-          `This account is registered as ${roleNames[user.role] || user.role}. Please select the correct login option.`
+          `This account is registered as ${
+            roleNames[user.role] || user.role
+          }. Please select the correct login option.`
         );
       }
 
-      // Registration: create account, but do not log the student in.
+      // Registration: create the account without logging in.
       if (isSignup) {
         setPassword("");
-        setSuccess("Account created successfully! Please log in.");
 
         navigate("/login?role=student", {
           replace: true,
@@ -83,7 +90,15 @@ function AuthPage() {
         return;
       }
 
-      // Login: save the session only after successful manual login.
+      if (!token) {
+        throw new Error("Authentication token was not received.");
+      }
+
+      // Clear any previous session before saving the new one.
+      localStorage.removeItem("grabbit_token");
+      localStorage.removeItem("grabbit_user");
+
+      // Save the new session before navigating.
       localStorage.setItem("grabbit_token", token);
       localStorage.setItem("grabbit_user", JSON.stringify(user));
 
@@ -93,7 +108,10 @@ function AuthPage() {
         admin: "/admin",
       };
 
-      navigate(destinations[user.role.toLowerCase()] || "/");
+      navigate(destinations[user.role.toLowerCase()] || "/", {
+        replace: true,
+      });
+
     } catch (err) {
       setError(err.message || "Unable to connect to the server.");
     } finally {
@@ -121,12 +139,16 @@ function AuthPage() {
               : `WELCOME BACK, ${selectedRole.toUpperCase()}`}
           </span>
 
-          <h1>{isSignup ? "Create your account" : "Let's get you in."}</h1>
+          <h1>
+            {isSignup ? "Create your account" : "Let's get you in."}
+          </h1>
 
           <p>
             {isSignup
               ? "Create your student account and start ordering."
-              : `Log in to continue to your ${roleNames[selectedRole] || "account"} space.`}
+              : `Log in to continue to your ${
+                  roleNames[selectedRole] || "account"
+                } space.`}
           </p>
         </div>
 
@@ -193,12 +215,17 @@ function AuthPage() {
 
           {success && <div className="auth-success">{success}</div>}
 
-          <button type="submit" className="auth-submit" disabled={loading}>
+          <button
+            type="submit"
+            className="auth-submit"
+            disabled={loading}
+          >
             {loading
               ? "Please wait..."
               : isSignup
                 ? "Create account"
                 : "Log in"}
+
             {!loading && <ArrowRight size={18} />}
           </button>
         </form>

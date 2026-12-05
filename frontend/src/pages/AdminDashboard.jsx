@@ -26,16 +26,8 @@ import {
 import "../styles/admin-dashboard.css";
 import grabbitLogo from "../assets/grabbit-logo.png";
 
-// DEMO STUDENT AND STAFF DATA
-// These remain local until their database APIs are connected.
-
-const initialStudents = [
-  { id: "ST001", name: "Aarav Sharma", email: "aarav@gmail.com", orders: 12, status: "Active" },
-  { id: "ST002", name: "Priya Nair", email: "priya@gmail.com", orders: 8, status: "Active" },
-  { id: "ST003", name: "Rahul Kumar", email: "rahul@gmail.com", orders: 15, status: "Active" },
-  { id: "ST004", name: "Sneha Rao", email: "sneha@gmail.com", orders: 4, status: "Inactive" },
-  { id: "ST005", name: "Aditya Reddy", email: "aditya@gmail.com", orders: 9, status: "Active" }
-];
+// DEMO STAFF DATA
+// Student records are fetched directly from MySQL.
 
 const initialStaff = [
   { id: "SF001", name: "Ramesh Kumar", email: "ramesh@gmail.com", role: "Canteen Manager", status: "Active" },
@@ -58,7 +50,11 @@ function AdminDashboard() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [mobileMenu, setMobileMenu] = useState(false);
 
-  const [students, setStudents] = useState(initialStudents);
+  // REAL DATABASE STUDENTS
+  const [students, setStudents] = useState([]);
+  const [studentsLoading, setStudentsLoading] = useState(true);
+  const [studentsError, setStudentsError] = useState("");
+
   const [staff, setStaff] = useState(initialStaff);
 
   // REAL DATABASE ORDERS
@@ -86,14 +82,108 @@ function AdminDashboard() {
     role: "Kitchen Staff"
   });
 
-  // FETCH REAL ORDERS FROM DATABASE
+  // FETCH REAL STUDENTS FROM MYSQL
+  useEffect(() => {
+    let isMounted = true;
 
+    const fetchStudents = async () => {
+      try {
+        const token = localStorage.getItem("grabbit_token");
+
+        if (!token) {
+          throw new Error("Authentication token not found. Please log in again.");
+        }
+
+        const response = await fetch(
+          "http://localhost:5001/api/auth/students",
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            }
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Unable to fetch students.");
+        }
+
+        const studentList = Array.isArray(data.data)
+          ? data.data
+          : [];
+
+        if (isMounted) {
+          const formattedStudents = studentList.map(student => ({
+            id: student.user_id,
+            name: student.name,
+            email: student.email,
+            orders: 0,
+            status: "Active"
+          }));
+
+          setStudents(formattedStudents);
+          setStudentsError("");
+
+          // Update an open profile if the list refreshes.
+          setSelectedStudent(current => {
+            if (!current) return null;
+
+            return formattedStudents.find(
+              student => student.id === current.id
+            ) || null;
+          });
+        }
+
+      } catch (error) {
+        console.error("Student fetch error:", error);
+
+        if (isMounted) {
+          setStudentsError(error.message);
+        }
+
+      } finally {
+        if (isMounted) {
+          setStudentsLoading(false);
+        }
+      }
+    };
+
+    fetchStudents();
+
+    const interval = setInterval(fetchStudents, 10000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  // FETCH REAL ORDERS FROM DATABASE
   useEffect(() => {
     let isMounted = true;
 
     const fetchOrders = async () => {
       try {
-        const response = await fetch("http://localhost:5001/api/orders");
+        const token = localStorage.getItem("grabbit_token");
+
+        if (!token) {
+          throw new Error("Authentication token not found. Please log in again.");
+        }
+
+        const response = await fetch(
+          "http://localhost:5001/api/orders",
+          {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`
+            }
+          }
+        );
+
         const data = await response.json();
 
         if (!response.ok || !data.success) {
@@ -143,14 +233,16 @@ function AdminDashboard() {
           setOrders(formattedOrders);
           setOrdersError("");
         }
+
       } catch (error) {
         console.error("Admin dashboard order fetch error:", error);
 
         if (isMounted) {
           setOrdersError(
-            "Could not load database orders. Check that the backend is running."
+            error.message || "Could not load database orders."
           );
         }
+
       } finally {
         if (isMounted) {
           setOrdersLoading(false);
@@ -169,13 +261,11 @@ function AdminDashboard() {
   }, []);
 
   // STUDENT NAME LOOKUP
-
   const getStudentName = order => {
     return order.studentName || `Student #${order.studentId}`;
   };
 
   // SEARCH AND FILTERING
-
   const matchesSearch = text =>
     String(text).toLowerCase().includes(search.trim().toLowerCase());
 
@@ -213,7 +303,6 @@ function AdminDashboard() {
   });
 
   // FORM VALIDATION
-
   const isValidEmail = email =>
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -224,7 +313,6 @@ function AdminDashboard() {
     );
 
   // STUDENT MANAGEMENT
-
   const openStudent = student => {
     setSelectedStudent(student);
 
@@ -236,6 +324,7 @@ function AdminDashboard() {
     setEditingStudent(false);
   };
 
+  // Note: Student editing is currently local only.
   const saveStudent = () => {
     const name = studentForm.name.trim();
     const email = studentForm.email.trim();
@@ -272,11 +361,10 @@ function AdminDashboard() {
     setSelectedStudent(updatedStudent);
     setEditingStudent(false);
 
-    alert("Student details updated successfully.");
+    alert("Student details updated locally. Database update is not connected yet.");
   };
 
   // STAFF MANAGEMENT
-
   const openStaff = member => {
     setSelectedStaff(member);
 
@@ -333,9 +421,7 @@ function AdminDashboard() {
 
       setStaff(previous =>
         previous.map(member =>
-          member.id === selectedStaff.id
-            ? updatedStaff
-            : member
+          member.id === selectedStaff.id ? updatedStaff : member
         )
       );
 
@@ -359,7 +445,6 @@ function AdminDashboard() {
       };
 
       setStaff(previous => [...previous, newStaff]);
-
       resetStaffForm();
 
       alert("New staff member added successfully.");
@@ -367,7 +452,7 @@ function AdminDashboard() {
   };
 
   // ACCOUNT STATUS MANAGEMENT
-
+  // Status changes are local only until account management APIs are added.
   const changeAccountStatus = () => {
     if (!showConfirm) return;
 
@@ -382,9 +467,7 @@ function AdminDashboard() {
 
       setStudents(previous =>
         previous.map(student =>
-          student.id === showConfirm.id
-            ? updatedStudent
-            : student
+          student.id === showConfirm.id ? updatedStudent : student
         )
       );
 
@@ -399,9 +482,7 @@ function AdminDashboard() {
 
       setStaff(previous =>
         previous.map(member =>
-          member.id === showConfirm.id
-            ? updatedMember
-            : member
+          member.id === showConfirm.id ? updatedMember : member
         )
       );
 
@@ -414,7 +495,6 @@ function AdminDashboard() {
   };
 
   // DYNAMIC DASHBOARD STATISTICS
-
   const totalStudents = students.length;
   const totalStaff = staff.length;
   const totalOrders = orders.length;
@@ -433,12 +513,10 @@ function AdminDashboard() {
   ).length;
 
   // REPORT CALCULATIONS
-
   const averageOrderValue =
     totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
-  // POPULAR FOOD ITEMS FROM REAL DATABASE ORDERS
-
+  // POPULAR FOOD ITEMS
   const popularItemsMap = {};
 
   orders.forEach(order => {
@@ -464,7 +542,6 @@ function AdminDashboard() {
     .sort((a, b) => b.count - a.count);
 
   // TABLE COMPONENT
-
   const renderTable = (headers, rows) => (
     <div className="admin-table-wrapper">
       <table className="admin-table">
@@ -490,7 +567,6 @@ function AdminDashboard() {
   );
 
   // SEARCH AND STATUS FILTER CONTROLS
-
   const renderFilters = statuses => (
     <div className="admin-filter-row">
       <Filter size={16} />
@@ -510,12 +586,10 @@ function AdminDashboard() {
   );
 
   // PAGE CONTENT
-
   const renderContent = () => {
     switch (activePage) {
 
       // STUDENTS
-
       case "Students":
 
         if (selectedStudent) {
@@ -546,7 +620,6 @@ function AdminDashboard() {
 
               {editingStudent ? (
                 <div className="student-edit-form">
-
                   <label>
                     Student Name
                     <input
@@ -575,10 +648,7 @@ function AdminDashboard() {
                   </label>
 
                   <div className="student-actions">
-                    <button
-                      className="admin-action-btn save"
-                      onClick={saveStudent}
-                    >
+                    <button className="admin-action-btn save" onClick={saveStudent}>
                       Save Changes
                     </button>
 
@@ -589,12 +659,10 @@ function AdminDashboard() {
                       Cancel
                     </button>
                   </div>
-
                 </div>
               ) : (
                 <>
                   <div className="student-detail-grid">
-
                     <div>
                       <span>Student ID</span>
                       <strong>{selectedStudent.id}</strong>
@@ -619,11 +687,9 @@ function AdminDashboard() {
                       <span>Account Status</span>
                       <strong>{selectedStudent.status}</strong>
                     </div>
-
                   </div>
 
                   <div className="student-actions">
-
                     <button
                       className="admin-action-btn save"
                       onClick={() => setEditingStudent(true)}
@@ -649,18 +715,15 @@ function AdminDashboard() {
                         : <><UserCheck size={15} /> Activate Account</>
                       }
                     </button>
-
                   </div>
                 </>
               )}
-
             </section>
           );
         }
 
         return (
           <section className="admin-panel-card">
-
             <div className="admin-card-heading">
               <div>
                 <span className="admin-eyebrow">USER MANAGEMENT</span>
@@ -671,45 +734,47 @@ function AdminDashboard() {
 
             {renderFilters(["All", "Active", "Inactive"])}
 
-            {renderTable(
-              ["STUDENT ID", "NAME", "EMAIL", "ORDERS", "STATUS", "ACTIONS"],
-
-              filteredStudents.map(student => (
-                <tr key={student.id}>
-                  <td>{student.id}</td>
-                  <td className="admin-name">{student.name}</td>
-                  <td>{student.email}</td>
-                  <td>{student.orders}</td>
-
-                  <td>
-                    <span className={`admin-status ${student.status.toLowerCase()}`}>
-                      {student.status}
-                    </span>
-                  </td>
-
-                  <td>
-                    <button
-                      className="student-view-btn"
-                      onClick={() => openStudent(student)}
-                    >
-                      <Eye size={15} /> View
-                    </button>
-                  </td>
-                </tr>
-              ))
+            {studentsError && (
+              <p role="alert">{studentsError}</p>
             )}
 
+            {studentsLoading ? (
+              <p>Loading registered students...</p>
+            ) : (
+              renderTable(
+                ["STUDENT ID", "NAME", "EMAIL", "ORDERS", "STATUS", "ACTIONS"],
+                filteredStudents.map(student => (
+                  <tr key={student.id}>
+                    <td>{student.id}</td>
+                    <td className="admin-name">{student.name}</td>
+                    <td>{student.email}</td>
+                    <td>{student.orders}</td>
+                    <td>
+                      <span className={`admin-status ${student.status.toLowerCase()}`}>
+                        {student.status}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        className="student-view-btn"
+                        onClick={() => openStudent(student)}
+                      >
+                        <Eye size={15} /> View
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )
+            )}
           </section>
         );
 
       // STAFF
-
       case "Staff":
 
         if (selectedStaff) {
           return (
             <section className="admin-panel-card student-detail">
-
               <button
                 className="student-back"
                 onClick={() => {
@@ -734,7 +799,6 @@ function AdminDashboard() {
 
               {editingStaff ? (
                 <div className="student-edit-form">
-
                   <label>
                     Full Name
                     <input
@@ -779,10 +843,7 @@ function AdminDashboard() {
                   </label>
 
                   <div className="student-actions">
-                    <button
-                      className="admin-action-btn save"
-                      onClick={saveStaff}
-                    >
+                    <button className="admin-action-btn save" onClick={saveStaff}>
                       Save Changes
                     </button>
 
@@ -793,12 +854,10 @@ function AdminDashboard() {
                       Cancel
                     </button>
                   </div>
-
                 </div>
               ) : (
                 <>
                   <div className="student-detail-grid">
-
                     <div>
                       <span>Staff ID</span>
                       <strong>{selectedStaff.id}</strong>
@@ -823,11 +882,9 @@ function AdminDashboard() {
                       <span>Account Status</span>
                       <strong>{selectedStaff.status}</strong>
                     </div>
-
                   </div>
 
                   <div className="student-actions">
-
                     <button
                       className="admin-action-btn save"
                       onClick={() => {
@@ -860,18 +917,15 @@ function AdminDashboard() {
                         : <><UserCheck size={15} /> Activate Account</>
                       }
                     </button>
-
                   </div>
                 </>
               )}
-
             </section>
           );
         }
 
         return (
           <section className="admin-panel-card">
-
             <div className="admin-card-heading">
               <div>
                 <span className="admin-eyebrow">WORKFORCE MANAGEMENT</span>
@@ -895,7 +949,6 @@ function AdminDashboard() {
                 <h2>Add New Staff Member</h2>
 
                 <div className="student-edit-form">
-
                   <label>
                     Full Name
                     <input
@@ -942,21 +995,14 @@ function AdminDashboard() {
                   </label>
 
                   <div className="student-actions">
-                    <button
-                      className="admin-action-btn save"
-                      onClick={saveStaff}
-                    >
+                    <button className="admin-action-btn save" onClick={saveStaff}>
                       Add Staff Member
                     </button>
 
-                    <button
-                      className="admin-action-btn cancel"
-                      onClick={resetStaffForm}
-                    >
+                    <button className="admin-action-btn cancel" onClick={resetStaffForm}>
                       Cancel
                     </button>
                   </div>
-
                 </div>
               </div>
             )}
@@ -965,20 +1011,17 @@ function AdminDashboard() {
 
             {renderTable(
               ["STAFF ID", "NAME", "EMAIL", "ROLE", "STATUS", "ACTIONS"],
-
               filteredStaff.map(member => (
                 <tr key={member.id}>
                   <td>{member.id}</td>
                   <td className="admin-name">{member.name}</td>
                   <td>{member.email}</td>
                   <td>{member.role}</td>
-
                   <td>
                     <span className={`admin-status ${member.status.toLowerCase()}`}>
                       {member.status}
                     </span>
                   </td>
-
                   <td>
                     <button
                       className="student-view-btn"
@@ -990,17 +1033,14 @@ function AdminDashboard() {
                 </tr>
               ))
             )}
-
           </section>
         );
 
       // ORDERS
-
       case "Orders":
 
         return (
           <section className="admin-panel-card">
-
             <div className="admin-card-heading">
               <div>
                 <span className="admin-eyebrow">ORDER MONITORING</span>
@@ -1025,7 +1065,6 @@ function AdminDashboard() {
             ) : (
               renderTable(
                 ["ORDER ID", "STUDENT", "ITEM", "AMOUNT", "STATUS"],
-
                 filteredOrders.map(order => (
                   <tr key={order.orderId}>
                     <td>{order.id}</td>
@@ -1034,7 +1073,6 @@ function AdminDashboard() {
                     </td>
                     <td>{order.item}</td>
                     <td>₹{order.amount.toFixed(2)}</td>
-
                     <td>
                       <span className={`admin-status ${order.status.toLowerCase()}`}>
                         {order.status}
@@ -1044,18 +1082,15 @@ function AdminDashboard() {
                 ))
               )
             )}
-
           </section>
         );
 
       // REPORTS
-
       case "Reports":
 
         return (
           <>
             <section className="admin-panel-card">
-
               <span className="admin-eyebrow">PERFORMANCE OVERVIEW</span>
               <h2>Reports & Analytics</h2>
               <p>Statistics calculated from live database order records.</p>
@@ -1063,7 +1098,6 @@ function AdminDashboard() {
               {ordersError && <p role="alert">{ordersError}</p>}
 
               <div className="report-grid">
-
                 <div>
                   <span>Total Sales</span>
                   <h2>₹{totalRevenue.toLocaleString("en-IN")}</h2>
@@ -1088,13 +1122,10 @@ function AdminDashboard() {
                   <span>Pending Orders</span>
                   <h2>{pendingOrders}</h2>
                 </div>
-
               </div>
-
             </section>
 
             <section className="admin-panel-card">
-
               <span className="admin-eyebrow">FOOD INSIGHTS</span>
               <h2>Popular Food Items</h2>
 
@@ -1112,26 +1143,23 @@ function AdminDashboard() {
               ) : (
                 <p>No food item data available yet.</p>
               )}
-
             </section>
           </>
         );
 
       // OVERVIEW
-
       default:
 
         return (
           <>
             <div className="admin-stats">
-
               <div className="admin-stat-card">
                 <div className="admin-stat-icon green">
                   <Users />
                 </div>
                 <span>Total Students</span>
-                <h2>{totalStudents}</h2>
-                <small>Demo student records</small>
+                <h2>{studentsLoading ? "..." : totalStudents}</h2>
+                <small>Registered student accounts</small>
               </div>
 
               <div className="admin-stat-card">
@@ -1160,13 +1188,10 @@ function AdminDashboard() {
                 <h2>₹{totalRevenue.toLocaleString("en-IN")}</h2>
                 <small>Calculated from database orders</small>
               </div>
-
             </div>
 
             <div className="admin-content-grid">
-
               <section className="admin-panel-card">
-
                 <div className="admin-card-heading">
                   <div>
                     <span className="admin-eyebrow">APPLICATION ACTIVITY</span>
@@ -1191,7 +1216,6 @@ function AdminDashboard() {
                 ) : (
                   orders.slice(0, 4).map(order => (
                     <div className="admin-order-row" key={order.orderId}>
-
                       <div className="order-icon">
                         <ShoppingBag size={18} />
                       </div>
@@ -1205,15 +1229,12 @@ function AdminDashboard() {
                         <strong>₹{order.amount.toFixed(2)}</strong>
                         <span>{order.status}</span>
                       </div>
-
                     </div>
                   ))
                 )}
-
               </section>
 
               <section className="admin-panel-card">
-
                 <span className="admin-eyebrow">QUICK OVERVIEW</span>
                 <h2>Platform Health</h2>
 
@@ -1222,8 +1243,9 @@ function AdminDashboard() {
                   <div>
                     <strong>Student accounts</strong>
                     <span>
-                      {students.filter(student => student.status === "Active").length}
-                      {" "}active demo accounts
+                      {studentsLoading
+                        ? "Loading..."
+                        : `${students.length} registered accounts`}
                     </span>
                   </div>
                 </div>
@@ -1246,9 +1268,7 @@ function AdminDashboard() {
                     <span>{pendingOrders} orders require monitoring</span>
                   </div>
                 </div>
-
               </section>
-
             </div>
           </>
         );
@@ -1256,7 +1276,6 @@ function AdminDashboard() {
   };
 
   // MAIN DASHBOARD
-
   return (
     <div className="admin-layout">
 
@@ -1382,7 +1401,6 @@ function AdminDashboard() {
       </main>
 
       {/* ACCOUNT STATUS CONFIRMATION */}
-
       {showConfirm && (
         <div className="admin-modal-overlay">
 
