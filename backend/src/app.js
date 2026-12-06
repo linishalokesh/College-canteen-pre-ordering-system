@@ -1,7 +1,7 @@
 import recommendationRoutes from "./routes/recommendationRoutes.js";
 import express from "express";
 import cors from "cors";
-
+import demandRoutes from "./routes/demandRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import foodRoutes from "./routes/foodRoutes.js";
@@ -17,6 +17,7 @@ app.use(express.json());
 
 // API routes
 app.use("/api/foods", foodRoutes);
+app.use("/api/demand", demandRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/recommendations", recommendationRoutes);

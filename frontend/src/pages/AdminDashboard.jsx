@@ -20,7 +20,10 @@ import {
   UserX,
   ArrowLeft,
   Plus,
-  Filter
+  Filter,
+  TrendingUp,
+PackageCheck,
+Sparkles
 } from "lucide-react";
 
 import "../styles/admin-dashboard.css";
@@ -41,7 +44,8 @@ const navigation = [
   { name: "Students", icon: Users },
   { name: "Staff", icon: UserRoundCog },
   { name: "Orders", icon: ShoppingBag },
-  { name: "Reports", icon: ChartNoAxesCombined }
+  { name: "Reports", icon: ChartNoAxesCombined },
+  { name: "Demand Insights", icon: TrendingUp }
 ];
 
 function AdminDashboard() {
@@ -81,7 +85,10 @@ function AdminDashboard() {
     email: "",
     role: "Kitchen Staff"
   });
-
+// AI DEMAND INSIGHTS
+const [demandData, setDemandData] = useState(null);
+const [demandLoading, setDemandLoading] = useState(true);
+const [demandError, setDemandError] = useState("");
   // FETCH REAL STUDENTS FROM MYSQL
   useEffect(() => {
     let isMounted = true;
@@ -259,7 +266,63 @@ function AdminDashboard() {
       clearInterval(interval);
     };
   }, []);
+// FETCH AI DEMAND INSIGHTS
+useEffect(() => {
+  let isMounted = true;
 
+  const fetchDemand = async () => {
+    try {
+      const token = localStorage.getItem("grabbit_token");
+
+      if (!token) {
+        throw new Error("Please log in again.");
+      }
+
+      const response = await fetch(
+        "https://z22g1bkf-5001.inc1.devtunnels.ms/api/demand",
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Unable to fetch demand insights.");
+      }
+
+      if (isMounted) {
+        setDemandData(data);
+        setDemandError("");
+      }
+
+    } catch (error) {
+      console.error("Demand insights fetch error:", error);
+
+      if (isMounted) {
+        setDemandError(error.message);
+      }
+
+    } finally {
+      if (isMounted) {
+        setDemandLoading(false);
+      }
+    }
+  };
+
+  fetchDemand();
+
+  const interval = setInterval(fetchDemand, 30000);
+
+  return () => {
+    isMounted = false;
+    clearInterval(interval);
+  };
+}, []);
   // STUDENT NAME LOOKUP
   const getStudentName = order => {
     return order.studentName || `Student #${order.studentId}`;
@@ -588,6 +651,266 @@ function AdminDashboard() {
   // PAGE CONTENT
   const renderContent = () => {
     switch (activePage) {
+
+      // AI DEMAND INSIGHTS
+      case "Demand Insights": {
+        const predictions = demandData?.predictions || [];
+        const categories = demandData?.categoryDemand || [];
+        const popular = demandData?.popularFoods || [];
+
+        const maxCategoryDemand = Math.max(
+          ...categories.map(category => category.total_sold),
+          1
+        );
+
+        const highDemandFoods = predictions.filter(
+          food => food.predicted_demand > 0
+        );
+
+        return (
+          <>
+            <section className="admin-panel-card">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-eyebrow">
+                    <Sparkles size={14} /> GRABBIT INTELLIGENCE
+                  </span>
+                  <h2>Food Demand Insights</h2>
+                  <p>
+                    Understand food popularity and estimate daily
+                    preparation requirements.
+                  </p>
+                </div>
+              </div>
+
+              {demandError && (
+                <p role="alert">{demandError}</p>
+              )}
+
+              {demandLoading ? (
+                <p>Analysing food demand...</p>
+              ) : demandData ? (
+                <>
+                  <div className="report-grid">
+                    <div>
+                      <span>Total Portions Sold</span>
+                      <h2>
+                        {demandData.summary.totalPortionsSold}
+                      </h2>
+                    </div>
+
+                    <div>
+                      <span>Food Items Analysed</span>
+                      <h2>
+                        {demandData.summary.totalFoodItems}
+                      </h2>
+                    </div>
+
+                    <div>
+                      <span>Top Selling Dish</span>
+                      <h2>
+                        {demandData.summary.topFood?.food_name || "N/A"}
+                      </h2>
+                    </div>
+
+                    <div>
+                      <span>Active Ordering Days</span>
+                      <h2>
+                        {demandData.summary.activeDays}
+                      </h2>
+                    </div>
+                  </div>
+
+                  {demandData.summary.dataQuality ===
+                    "Limited historical data" && (
+                    <div
+                      style={{
+                        padding: "14px 16px",
+                        marginTop: "20px",
+                        borderRadius: "10px",
+                        background: "#fff5e8",
+                        color: "#865b25",
+                        fontSize: "14px"
+                      }}
+                    >
+                      <strong>Limited historical data</strong>
+                      <p style={{ margin: "5px 0 0" }}>
+                        Predictions are preliminary because Grabbit
+                        needs more completed orders to produce
+                        reliable estimates.
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p>No demand information available.</p>
+              )}
+            </section>
+
+            {demandData && (
+              <>
+                <section className="admin-panel-card">
+                  <span className="admin-eyebrow">
+                    CATEGORY PERFORMANCE
+                  </span>
+                  <h2>Category Demand</h2>
+                  <p>
+                    Total portions sold in each food category.
+                  </p>
+
+                  {categories.map(category => (
+                    <div
+                      key={category.category_name}
+                      style={{ margin: "20px 0" }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          marginBottom: "8px"
+                        }}
+                      >
+                        <strong>{category.category_name}</strong>
+                        <strong>{category.total_sold} portions</strong>
+                      </div>
+
+                      <div
+                        style={{
+                          height: "10px",
+                          background: "#f0eee9",
+                          borderRadius: "20px",
+                          overflow: "hidden"
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${
+                              (category.total_sold /
+                                maxCategoryDemand) * 100
+                            }%`,
+                            height: "100%",
+                            background: "#e99a62",
+                            borderRadius: "20px",
+                            transition: "width 0.3s ease"
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="admin-panel-card">
+                  <span className="admin-eyebrow">
+                    HISTORICAL PERFORMANCE
+                  </span>
+                  <h2>Most Demanded Dishes</h2>
+
+                  {popular.length > 0 ? (
+                    popular.map((food, index) => (
+                      <div
+                        className="popular-food"
+                        key={food.food_id}
+                      >
+                        <span>
+                          {index + 1}. {food.food_name}
+                          <small
+                            style={{
+                              display: "block",
+                              color: "#888",
+                              marginTop: "4px"
+                            }}
+                          >
+                            {food.category_name}
+                          </small>
+                        </span>
+
+                        <strong>
+                          {food.total_sold} portions
+                        </strong>
+                      </div>
+                    ))
+                  ) : (
+                    <p>No completed orders available yet.</p>
+                  )}
+                </section>
+
+                <section className="admin-panel-card">
+                  <span className="admin-eyebrow">
+                    <TrendingUp size={14} /> BASELINE FORECAST
+                  </span>
+                  <h2>Predicted Food Demand</h2>
+                  <p>
+                    Estimated portions per active ordering day,
+                    based on the last seven days.
+                  </p>
+
+                  {predictions.length === 0 ? (
+                    <p>
+                      No recent completed orders available for
+                      calculating predictions.
+                    </p>
+                  ) : (
+                    predictions.map(food => (
+                      <div
+                        className="popular-food"
+                        key={food.food_id}
+                      >
+                        <span>
+                          <strong>{food.food_name}</strong>
+                          <small
+                            style={{
+                              display: "block",
+                              color: "#888",
+                              marginTop: "4px"
+                            }}
+                          >
+                            {food.recent_sold} portions sold recently
+                          </small>
+                        </span>
+
+                        <strong>
+                          {food.predicted_demand} portions/day
+                        </strong>
+                      </div>
+                    ))
+                  )}
+                </section>
+
+                <section className="admin-panel-card">
+                  <span className="admin-eyebrow">
+                    <PackageCheck size={14} /> KITCHEN PLANNING
+                  </span>
+                  <h2>Preparation Suggestions</h2>
+                  <p>
+                    Suggested preparation quantities based on
+                    the current baseline estimates.
+                  </p>
+
+                  {highDemandFoods.length === 0 ? (
+                    <p>
+                      Not enough recent demand to suggest
+                      preparation quantities.
+                    </p>
+                  ) : (
+                    highDemandFoods.map(food => (
+                      <div
+                        className="popular-food"
+                        key={food.food_id}
+                      >
+                        <span>{food.food_name}</span>
+                        <strong>
+                          Prepare approximately{" "}
+                          {food.predicted_demand} portions
+                        </strong>
+                      </div>
+                    ))
+                  )}
+                </section>
+              </>
+            )}
+          </>
+        );
+      }
 
       // STUDENTS
       case "Students":
