@@ -885,3 +885,35 @@
     min-height: 220px;
   }
 }
+
+/* PERSONALIZED RECOMMENDATIONS */
+
+.student-recommendations {
+  padding: 45px 7%;
+  margin: 10px auto 35px;
+  max-width: 1500px;
+}
+
+.student-recommendations-heading {
+  margin-bottom: 25px;
+}
+
+.student-recommendations-heading h2 {
+  font-family: "Playfair Display", serif;
+  font-size: clamp(28px, 4vw, 38px);
+  color: #493b32;
+  margin: 8px 0;
+}
+
+.student-recommendations-heading h2 span {
+  color: #d98b58;
+}
+
+.student-recommendations-heading > p:last-child {
+  color: #81766e;
+  font-size: 14px;
+}
+
+.student-recommendations .student-food-grid {
+  margin-top: 20px;
+}

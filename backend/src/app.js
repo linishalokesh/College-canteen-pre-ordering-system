@@ -1,4 +1,4 @@
-
+import recommendationRoutes from "./routes/recommendationRoutes.js";
 import express from "express";
 import cors from "cors";
 
@@ -19,7 +19,7 @@ app.use(express.json());
 app.use("/api/foods", foodRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/auth", authRoutes);
-
+app.use("/api/recommendations", recommendationRoutes);
 // Welcome route
 app.get("/", (req, res) => {
     res.send("Welcome to Grabbit Backend!");

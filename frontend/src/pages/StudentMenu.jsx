@@ -1,4 +1,4 @@
-
+import { useEffect } from "react";
 import { useState } from "react";
 
 import { useCanteenData } from "../context/CanteenDataContext";
@@ -17,7 +17,48 @@ function StudentMenu() {
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [recommendations, setRecommendations] = useState([]);
+const [loadingRecommendations, setLoadingRecommendations] = useState(true);
 
+useEffect(() => {
+  const fetchRecommendations = async () => {
+    try {
+      const token = localStorage.getItem("grabbit_token");
+      const savedUser = localStorage.getItem("grabbit_user");
+
+      if (!token || !savedUser) return;
+
+      const user = JSON.parse(savedUser);
+      const userId = user.id ?? user.user_id;
+
+      if (!userId) return;
+
+      const response = await fetch(
+        `${API_BASE}/api/recommendations/${userId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error("Could not load recommendations");
+      }
+
+      setRecommendations(data.recommendations || []);
+
+    } catch (error) {
+      console.error("Recommendation fetch error:", error);
+    } finally {
+      setLoadingRecommendations(false);
+    }
+  };
+
+  fetchRecommendations();
+}, []);
   // CATEGORY FILTERING
   const categoryNames = [
     "All",
@@ -263,7 +304,45 @@ function StudentMenu() {
           </div>
         </div>
       </section>
+{/* PERSONALIZED RECOMMENDATIONS */}
+{recommendations.length > 0 && (
+  <section className="student-recommendations">
 
+    <div className="student-recommendations-heading">
+      <p className="student-eyebrow">
+        A LITTLE SOMETHING FOR YOU
+      </p>
+
+      <h2>
+        Picked for you<span> ♡</span>
+      </h2>
+
+      <p>
+        Delicious picks based on what you love.
+      </p>
+    </div>
+
+    <div className="student-food-grid">
+      {recommendations
+        .map((recommendedFood) => {
+          const food = foods.find(
+            (item) =>
+              Number(item.id) ===
+              Number(recommendedFood.food_id)
+          );
+
+          return food && food.available ? (
+            <FoodCard
+              key={food.id}
+              food={food}
+              onAddToCart={addToCart}
+            />
+          ) : null;
+        })}
+    </div>
+
+  </section>
+)}
       {/* FOOD MENU */}
       <section
         className="student-menu-content"
