@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
   LayoutDashboard,
   UtensilsCrossed,
-  Tags,
   ClipboardList,
   History,
   Settings,
@@ -22,7 +21,7 @@ import {
 } from "lucide-react";
 
 import FoodManagement from "./pages/FoodManagement";
-import CategoryManagement from "./pages/CategoryManagement";
+
 import AvailabilityManagement from "./pages/AvailabilityManagement";
 import OrderManagement from "./pages/OrderManagement";
 import OrderHistory from "./pages/OrderHistory";
@@ -36,11 +35,11 @@ import "./styles/canteen-theme.css";
 const navigation = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Food Management", icon: UtensilsCrossed },
-  { name: "Categories", icon: Tags },
+  
   { name: "Availability", icon: ToggleLeft },
   { name: "Order Management", icon: ClipboardList },
   { name: "Order History", icon: History },
-  { name: "Student Menu", icon: ShoppingBag }
+  
 ];
 
 function App() {

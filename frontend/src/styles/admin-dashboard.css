@@ -1318,3 +1318,24 @@
     grid-template-columns: 1fr;
   }
 }
+.admin-logout-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  margin-top: 18px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #d46b55;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.admin-logout-btn:hover {
+  background: #fff0eb;
+  color: #bd503b;
+}

@@ -24,8 +24,12 @@ import {
   TrendingUp,
 PackageCheck,
 Sparkles
-} from "lucide-react";
 
+} from "lucide-react";
+import {
+  // keep all your existing imports
+  LogOut
+} from "lucide-react";
 import "../styles/admin-dashboard.css";
 import grabbitLogo from "../assets/grabbit-logo.png";
 
@@ -79,7 +83,11 @@ function AdminDashboard() {
     name: "",
     email: ""
   });
-
+const handleLogout = () => {
+  localStorage.removeItem("grabbit_token");
+  localStorage.removeItem("grabbit_user");
+  window.location.href = "/login?role=admin";
+};
   const [staffForm, setStaffForm] = useState({
     name: "",
     email: "",
@@ -279,7 +287,7 @@ useEffect(() => {
       }
 
       const response = await fetch(
-        "https://z22g1bkf-5001.inc1.devtunnels.ms/api/demand",
+        "http://localhost:5001/api/demand",
         {
           method: "GET",
           headers: {
@@ -1646,15 +1654,20 @@ useEffect(() => {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="admin-profile">
-            <div className="profile-avatar">A</div>
+  <div className="admin-profile">
+    <div className="profile-avatar">A</div>
 
-            <div>
-              <strong>Administrator</strong>
-              <span>System Admin</span>
-            </div>
-          </div>
-        </div>
+    <div>
+      <strong>Administrator</strong>
+      <span>System Admin</span>
+    </div>
+  </div>
+
+  <button className="admin-logout-btn" onClick={handleLogout}>
+    <LogOut size={18} />
+    <span>Logout</span>
+  </button>
+</div>
 
       </aside>
 
